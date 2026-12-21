@@ -1,0 +1,6 @@
+{
+  "name": "Rizzume",
+  "description": "Mobile-first resume reviewer, fixer, and interview practice app for job seekers 18+.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

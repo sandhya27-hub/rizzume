@@ -1,0 +1,155 @@
+@import "tailwindcss";
+
+@theme {
+  /* Paper & Ink Neutrals */
+  --color-paper: #f4f0e8;
+  --color-paper-surface: #faf8f4;
+  --color-paper-deep: #e8e2d5;
+  --color-ink: #141414;
+  --color-ink-muted: #47443e;
+  --color-tape: #e4dcbf;
+
+  /* Three Loud Accents (WCAG AA tuned) */
+  --color-tomato: #cc2c1e;
+  --color-tomato-bright: #e03a2a;
+  --color-lime: #c8f135;
+  --color-cobalt: #1f4bff;
+
+  /* Typography */
+  --font-display: "Archivo Black", Impact, "Arial Black", sans-serif;
+  --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Hard Offset Shadows (Zine Photocopy Style) */
+  --shadow-zine-sm: 3px 3px 0px #141414;
+  --shadow-zine: 5px 5px 0px #141414;
+  --shadow-zine-lg: 8px 8px 0px #141414;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    min-height: 100svh;
+    overflow-x: hidden;
+    background-color: var(--color-paper);
+    /* Subtle photocopied paper dot grain — monochrome flat ink, zero gradients */
+    background-image: radial-gradient(rgba(20, 20, 20, 0.065) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  p,
+  li,
+  label,
+  input,
+  textarea {
+    font-family: var(--font-body);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-cobalt);
+    outline-offset: 2px;
+  }
+}
+
+/* Photocopied Zine Utilities */
+.zine-border {
+  border: 3px solid var(--color-ink);
+}
+
+.zine-border-thin {
+  border: 2px solid var(--color-ink);
+}
+
+.zine-shadow-sm {
+  box-shadow: var(--shadow-zine-sm);
+}
+
+.zine-shadow {
+  box-shadow: var(--shadow-zine);
+}
+
+.zine-shadow-lg {
+  box-shadow: var(--shadow-zine-lg);
+}
+
+/* Masking tape strip — solid flat tint with serrated ends, no backdrop-blur */
+.zine-tape {
+  background-color: rgba(228, 220, 191, 0.92);
+  border-top: 1px dashed rgba(20, 20, 20, 0.22);
+  border-bottom: 1px dashed rgba(20, 20, 20, 0.22);
+  box-shadow: 0 1px 0 rgba(20, 20, 20, 0.12);
+}
+
+/* Ruled notebook paper background for proof slips */
+.zine-ruled {
+  background-color: var(--color-paper-surface);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent,
+    transparent 27px,
+    rgba(31, 75, 255, 0.13) 27px,
+    rgba(31, 75, 255, 0.13) 28px
+  );
+}
+
+/* Tabular numerals helper for scores & specs */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* One-shot CSS sticker reaction (transform & opacity only, never constant wobbling) */
+@keyframes zine-reaction-slap {
+  0% {
+    opacity: 0.45;
+    transform: translate3d(0, -10px, 0) scale(1.14) rotate(calc(var(--reaction-tilt, -3deg) - 6deg));
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, 1px, 0) scale(0.98) rotate(calc(var(--reaction-tilt, -3deg) + 1deg));
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(var(--reaction-tilt, -3deg));
+  }
+}
+
+.zine-reaction-slap {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1) rotate(var(--reaction-tilt, -3deg));
+}
+
+.zine-reaction-slap-active {
+  animation: zine-reaction-slap 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Contain layout/paint inside heavy cards on mid-range phones */
+.zine-contain-card {
+  contain: layout style;
+}
+
+/* Respect reduced motion globally for CSS transitions too */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

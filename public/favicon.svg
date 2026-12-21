@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Rizzume">
+  <!-- Hard offset ink shadow -->
+  <rect x="8" y="8" width="52" height="52" rx="4" fill="#141414" />
+  <!-- Main lime sticker card with thick ink border -->
+  <rect x="4" y="4" width="52" height="52" rx="4" fill="#c8f135" stroke="#141414" stroke-width="4" />
+  <!-- Geometric bold uppercase R -->
+  <path
+    d="M17 15h17c7.2 0 12 4.1 12 10.6 0 4.6-2.5 8-6.7 9.4l7.6 10.9h-9.7l-6.4-9.8h-5.3v9.8H17V15zm8.5 7.4v7.1h7.6c2.8 0 4.5-1.3 4.5-3.6 0-2.2-1.7-3.5-4.5-3.5h-7.6z"
+    fill="#141414"
+  />
+  <!-- Small tomato red stamp dot -->
+  <circle cx="48" cy="12" r="5" fill="#cc2c1e" stroke="#141414" stroke-width="2.5" />
+</svg>

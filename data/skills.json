@@ -1,0 +1,156 @@
+{
+  "lastUpdated": "2026-12-21",
+  "disclaimer": "Drafted from named public job-market reports for human verification. Rizzume never claims a skill is trending unless it appears in this file.",
+  "fields": [
+    {
+      "id": "data-analytics",
+      "label": "Data & Product Analytics",
+      "skills": [
+        {
+          "id": "sql-analytics",
+          "skill": "SQL & Data Querying",
+          "whyGrowing": "U.S. BLS projects 35% job growth for data scientists (2025–2035), driven by demand for staff who can query and structure large datasets for decisions.",
+          "sourceName": "U.S. BLS Occupational Outlook Handbook — Data Scientists",
+          "sourceUrl": "https://www.bls.gov/ooh/math/data-scientists.htm",
+          "resourceName": "Kaggle Learn — Intro to SQL (free)",
+          "resourceUrl": "https://www.kaggle.com/learn/intro-to-sql",
+          "lastChecked": "2026-12-21"
+        },
+        {
+          "id": "python-data",
+          "skill": "Python for Analysis",
+          "whyGrowing": "World Economic Forum's Future of Jobs Report 2025 ranks AI and big data as the #1 fastest-growing skill category, with Python core to data workflows.",
+          "sourceName": "World Economic Forum — Future of Jobs Report 2025",
+          "sourceUrl": "https://www.weforum.org/publications/the-future-of-jobs-report-2025/",
+          "resourceName": "Kaggle Learn — Python (free)",
+          "resourceUrl": "https://www.kaggle.com/learn/python",
+          "lastChecked": "2026-12-21"
+        },
+        {
+          "id": "bi-dashboards",
+          "skill": "BI Dashboards & Data Storytelling",
+          "whyGrowing": "LinkedIn Skills on the Rise 2026 highlights data analytics and storytelling as core rising competencies as teams tie metrics directly to business decisions.",
+          "sourceName": "LinkedIn Pressroom — Skills on the Rise 2026",
+          "sourceUrl": "https://news.linkedin.com/2026/february/skills-on-the-rise-the-fastest-growing-skills-in-2026",
+          "resourceName": "Microsoft Learn — Power BI Training (free)",
+          "resourceUrl": "https://learn.microsoft.com/en-us/training/powerplatform/power-bi",
+          "lastChecked": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "id": "software-security",
+      "label": "Software & Cybersecurity",
+      "skills": [
+        {
+          "id": "ai-literacy-builders",
+          "skill": "Applied AI Literacy",
+          "whyGrowing": "WEF Future of Jobs Report 2025 lists technological literacy and AI/big data among the top three fastest-growing skill areas across employers.",
+          "sourceName": "World Economic Forum — Future of Jobs Report 2025",
+          "sourceUrl": "https://www.weforum.org/publications/the-future-of-jobs-report-2025/",
+          "resourceName": "Microsoft Learn — AI Fundamentals (free)",
+          "resourceUrl": "https://learn.microsoft.com/en-us/training/paths/get-started-with-ai-fundamentals/",
+          "lastChecked": "2026-12-21"
+        },
+        {
+          "id": "app-security",
+          "skill": "Application Security Basics",
+          "whyGrowing": "WEF Future of Jobs Report 2025 ranks networks and cybersecurity as the #2 fastest-growing skill category globally alongside BLS growth for software developers.",
+          "sourceName": "World Economic Forum — Future of Jobs Report 2025",
+          "sourceUrl": "https://www.weforum.org/publications/the-future-of-jobs-report-2025/",
+          "resourceName": "OWASP Top 10 Guide (free)",
+          "resourceUrl": "https://owasp.org/www-project-top-ten/",
+          "lastChecked": "2026-12-21"
+        },
+        {
+          "id": "automated-testing",
+          "skill": "Automated Testing & QA",
+          "whyGrowing": "U.S. BLS tracks software developers and QA analysts/testers together as a fast-growing occupation group requiring reliable release automation.",
+          "sourceName": "U.S. BLS Occupational Outlook Handbook — Software Developers",
+          "sourceUrl": "https://www.bls.gov/ooh/computer-and-information-technology/software-developers.htm",
+          "resourceName": "Playwright Official Docs (free)",
+          "resourceUrl": "https://playwright.dev/",
+          "lastChecked": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "id": "design-ux",
+      "label": "Design & Accessibility",
+      "skills": [
+        {
+          "id": "web-accessibility",
+          "skill": "Web Accessibility (WCAG)",
+          "whyGrowing": "Stronger accessibility compliance and digital product expansion increase demand for designers and web developers who build usable interfaces for everyone.",
+          "sourceName": "LinkedIn Pressroom — Skills on the Rise 2026",
+          "sourceUrl": "https://news.linkedin.com/2026/february/skills-on-the-rise-the-fastest-growing-skills-in-2026",
+          "resourceName": "MDN Accessibility Module (free)",
+          "resourceUrl": "https://developer.mozilla.org/en-US/docs/Learn/Accessibility",
+          "lastChecked": "2026-12-21"
+        },
+        {
+          "id": "prototyping-systems",
+          "skill": "Interactive Prototyping & Design Systems",
+          "whyGrowing": "Employers increasingly pair visual design with testable prototypes and structured UI systems to speed up handoff between design and engineering.",
+          "sourceName": "World Economic Forum — Future of Jobs Report 2025",
+          "sourceUrl": "https://www.weforum.org/publications/the-future-of-jobs-report-2025/",
+          "resourceName": "Figma Learn — Design & Prototyping (free)",
+          "resourceUrl": "https://help.figma.com/hc/en-us/categories/360002055133-Explore-design-and-prototyping",
+          "lastChecked": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "id": "marketing-growth",
+      "label": "Marketing & Sales",
+      "skills": [
+        {
+          "id": "performance-analytics",
+          "skill": "Campaign Performance Analytics",
+          "whyGrowing": "LinkedIn Skills on the Rise 2026 identifies performance analysis — tying creative campaigns to measurable ROI — as a top rising marketing skill.",
+          "sourceName": "LinkedIn Pressroom — Skills on the Rise 2026",
+          "sourceUrl": "https://news.linkedin.com/2026/february/skills-on-the-rise-the-fastest-growing-skills-in-2026",
+          "resourceName": "Google Skillshop — Google Analytics (free)",
+          "resourceUrl": "https://skillshop.exceedlms.com/catalog/full_catalog?query=google+analytics",
+          "lastChecked": "2026-12-21"
+        },
+        {
+          "id": "gtm-sales",
+          "skill": "Go-to-Market & Stakeholder Engagement",
+          "whyGrowing": "LinkedIn Skills on the Rise 2026 flags go-to-market strategy, business development, and negotiation as rising skills for competitive sales pipelines.",
+          "sourceName": "LinkedIn Pressroom — Skills on the Rise 2026",
+          "sourceUrl": "https://news.linkedin.com/2026/february/skills-on-the-rise-the-fastest-growing-skills-in-2026",
+          "resourceName": "HubSpot Academy — Free Marketing & Sales Courses",
+          "resourceUrl": "https://academy.hubspot.com/",
+          "lastChecked": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "id": "finance-ops",
+      "label": "Finance & Operations",
+      "skills": [
+        {
+          "id": "financial-analysis",
+          "skill": "Financial Analysis & Risk Literacy",
+          "whyGrowing": "U.S. BLS Occupational Outlook highlights ongoing demand for financial analysts who assess investment performance, forecasting, and risk.",
+          "sourceName": "U.S. BLS Occupational Outlook Handbook — Financial Analysts",
+          "sourceUrl": "https://www.bls.gov/ooh/business-and-financial/financial-analysts.htm",
+          "resourceName": "Microsoft Learn — Power BI Financial Analytics (free)",
+          "resourceUrl": "https://learn.microsoft.com/en-us/training/powerplatform/power-bi",
+          "lastChecked": "2026-12-21"
+        },
+        {
+          "id": "workflow-automation",
+          "skill": "Process Automation & Cross-Functional Ops",
+          "whyGrowing": "LinkedIn Skills on the Rise 2026 points to operational efficiency and workflow automation as fast-growing priorities across operations teams.",
+          "sourceName": "LinkedIn Pressroom — Skills on the Rise 2026",
+          "sourceUrl": "https://news.linkedin.com/2026/february/skills-on-the-rise-the-fastest-growing-skills-in-2026",
+          "resourceName": "W3C WAI & Digital Standards Hub (free)",
+          "resourceUrl": "https://www.w3.org/WAI/resources/",
+          "lastChecked": "2026-12-21"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" fill="none">
+  <rect x="4" y="4" width="112" height="112" rx="18" fill="#FAF8F4" />
+  <circle cx="60" cy="60" r="49" fill="#C8F135" stroke="#141414" stroke-width="5" />
+  <circle cx="60" cy="60" r="40" stroke="#141414" stroke-width="2" stroke-dasharray="6 4" />
+  <text x="60" y="54" text-anchor="middle" fill="#141414" font-family="Impact, Arial Black, sans-serif" font-size="22" font-weight="900">NO</text>
+  <text x="60" y="79" text-anchor="middle" fill="#141414" font-family="Impact, Arial Black, sans-serif" font-size="22" font-weight="900">LOGIN</text>
+</svg>
