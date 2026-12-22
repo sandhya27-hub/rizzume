@@ -1,24 +1,20 @@
 import { useState } from 'react';
-import { Layers } from 'lucide-react';
 import { COPY, t, type VoiceMode } from '../copy';
 import { handleTablistKeyDown } from '../lib/keyboardNav';
 import { DirectionA } from '../components/landing/DirectionA';
 import { DirectionB } from '../components/landing/DirectionB';
-import { Button } from '../components/ui/Button';
 import type { ToastTone } from '../components/ui/Toast';
 
 type ViewChoice = 'a' | 'b' | 'both';
 
 interface LandingDirectionsPageProps {
   mode: VoiceMode;
-  onNavigateStyleguide: () => void;
   onStartReview: () => void;
   onToast: (message: string, tone: ToastTone) => void;
 }
 
 export function LandingDirectionsPage({
   mode,
-  onNavigateStyleguide,
   onStartReview,
   onToast,
 }: LandingDirectionsPageProps) {
@@ -84,15 +80,6 @@ export function LandingDirectionsPage({
               );
             })}
           </div>
-
-          <Button
-            variant="secondary"
-            onClick={onNavigateStyleguide}
-            icon={<Layers className="h-4 w-4" />}
-            iconPosition="left"
-          >
-            {t(COPY.directionBar.openStyleguide, mode)}
-          </Button>
         </div>
       </div>
 

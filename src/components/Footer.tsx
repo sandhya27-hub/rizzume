@@ -1,6 +1,6 @@
 import { COPY, t, type VoiceMode } from '../copy';
 
-export type FooterRoute = '/' | '/styleguide' | '/privacy' | '/terms';
+export type FooterRoute = '/' | '/privacy' | '/terms' | '/account';
 
 interface FooterProps {
   mode: VoiceMode;
@@ -16,6 +16,16 @@ export function Footer({ mode, onNavigate }: FooterProps) {
         </p>
 
         <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-4">
+          <a
+            href="/account"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('/account');
+            }}
+            className="inline-flex min-h-[44px] items-center text-sm font-bold text-ink underline decoration-2 underline-offset-4 hover:text-cobalt"
+          >
+            {t(COPY.footer.accountLink, mode)}
+          </a>
           <a
             href="/privacy"
             onClick={(e) => {
@@ -35,16 +45,6 @@ export function Footer({ mode, onNavigate }: FooterProps) {
             className="inline-flex min-h-[44px] items-center text-sm font-bold text-ink underline decoration-2 underline-offset-4 hover:text-cobalt"
           >
             {t(COPY.footer.termsLink, mode)}
-          </a>
-          <a
-            href="/styleguide"
-            onClick={(e) => {
-              e.preventDefault();
-              onNavigate('/styleguide');
-            }}
-            className="inline-flex min-h-[44px] items-center text-sm font-bold text-ink underline decoration-2 underline-offset-4 hover:text-cobalt"
-          >
-            {t(COPY.footer.styleguideLink, mode)}
           </a>
         </nav>
       </div>

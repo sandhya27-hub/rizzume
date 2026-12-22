@@ -71,10 +71,13 @@ export async function parseResumeBuffer(buffer: Buffer): Promise<ParsedResumeRes
 
   if (detectedType === 'pdf') {
     try {
-      const pdfData = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+      // Copy into a standalone ArrayBuffer so pdf.js never reads/detaches a pooled Node Buffer.
+      const pdfData = Uint8Array.from(buffer);
       const result = await extractText(pdfData, { mergePages: true });
       extracted = Array.isArray(result.text) ? result.text.join('\n') : String(result.text ?? '');
-    } catch {
+    } catch (err) {
+      const errName = err instanceof Error ? err.name : 'UnknownError';
+      console.warn(JSON.stringify({ event: 'pdf_parse_failed', errorName: errName }));
       throw new ResumeParseError(
         'CORRUPT_FILE',
         422,
@@ -93,7 +96,9 @@ export async function parseResumeBuffer(buffer: Buffer): Promise<ParsedResumeRes
     try {
       const result = await mammoth.extractRawText({ buffer });
       extracted = String(result.value ?? '');
-    } catch {
+    } catch (err) {
+      const errName = err instanceof Error ? err.name : 'UnknownError';
+      console.warn(JSON.stringify({ event: 'docx_parse_failed', errorName: errName }));
       throw new ResumeParseError(
         'CORRUPT_FILE',
         422,

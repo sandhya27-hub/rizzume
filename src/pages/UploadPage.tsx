@@ -26,8 +26,10 @@ import {
 import { InterviewView } from '../components/InterviewView';
 import { RewardsPanel } from '../components/RewardsPanel';
 import { SkillsToLevelUp } from '../components/SkillsToLevelUp';
+import type { User } from 'firebase/auth';
 import {
   clearRewardsState,
+  computeCurrentStreak,
   loadRewardsState,
   recordFixChecked,
   recordQuizFinished,
@@ -35,6 +37,7 @@ import {
   saveRewardsState,
   type RewardsState,
 } from '../lib/rewards';
+import { saveMyProfile, saveScoreSnapshot } from '../lib/accountApi';
 import { REACTION_MAP, reactionForScoreBand, type ReactionSpec } from '../lib/reactions';
 import { playReactionSound } from '../lib/sound';
 import { fetchWithTimeout, isAbortError } from '../lib/fetchWithTimeout';
@@ -91,6 +94,7 @@ SQL, Excel, Tableau, Python, A/B Testing`;
 interface UploadPageProps {
   mode: VoiceMode;
   soundEnabled: boolean;
+  authUser?: User | null;
   onBack: () => void;
   onNavigateLegal?: (kind: 'privacy' | 'terms') => void;
   onToast: (message: string, tone: ToastTone) => void;
@@ -100,6 +104,16 @@ function isKnownErrorCode(code: unknown): code is UploadErrorCode {
   return typeof code === 'string' && code in COPY.upload.errors;
 }
 
+async function readJsonSafely<T>(response: Response): Promise<T | null> {
+  try {
+    const raw = await response.text();
+    if (!raw) return null;
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
 function formatRedactionCount(count: number, singular: string): string {
   return `${count} ${singular}${count === 1 ? '' : singular === 'address' ? 'es' : 's'}`;
 }
@@ -107,6 +121,7 @@ function formatRedactionCount(count: number, singular: string): string {
 export function UploadPage({
   mode,
   soundEnabled,
+  authUser,
   onBack,
   onNavigateLegal,
   onToast,
@@ -116,6 +131,8 @@ export function UploadPage({
   const [isDragging, setIsDragging] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorCode, setErrorCode] = useState<UploadErrorCode | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [parsed, setParsed] = useState<ParsedResumeData | null>(null);
   const [fileLabel, setFileLabel] = useState<string>('');
   const [consentAccepted, setConsentAccepted] = useState(false);
@@ -136,6 +153,12 @@ export function UploadPage({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const consentRef = useRef<HTMLInputElement | null>(null);
+  const consentBoxRef = useRef<HTMLDivElement | null>(null);
+
+  const clearUploadError = () => {
+    setErrorCode(null);
+    setErrorMessage(null);
+  };
 
   const requireConsent = (): boolean => {
     if (consentAccepted) {
@@ -143,7 +166,9 @@ export function UploadPage({
       return true;
     }
     setConsentError(true);
-    consentRef.current?.focus();
+    consentBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    consentRef.current?.focus({ preventScroll: true });
+    onToast(t(COPY.consent.errorMissing, mode), 'tomato');
     return false;
   };
 
@@ -216,7 +241,8 @@ export function UploadPage({
     setParsed(null);
     setFileLabel('');
     setPastedText('');
-    setErrorCode(null);
+    clearUploadError();
+    setPendingFile(null);
     setAnalyzeError(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -227,7 +253,8 @@ export function UploadPage({
 
   const resetForReplace = () => {
     setParsed(null);
-    setErrorCode(null);
+    clearUploadError();
+    setPendingFile(null);
     setFileLabel('');
     setAnalyzeError(null);
     if (fileInputRef.current) {
@@ -252,7 +279,8 @@ export function UploadPage({
     setAnalysis(null);
     setInterviewOpen(false);
     setParsed(null);
-    setErrorCode(null);
+    clearUploadError();
+    setPendingFile(null);
     setAnalyzeError(null);
     setFileLabel('');
     setPastedText('');
@@ -262,9 +290,13 @@ export function UploadPage({
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
-  const uploadFile = async (file: File) => {
-    if (!requireConsent()) return;
-    setErrorCode(null);
+  const uploadFile = async (file: File, options?: { skipConsentCheck?: boolean }) => {
+    if (!options?.skipConsentCheck && !requireConsent()) {
+      setPendingFile(file);
+      return;
+    }
+    setPendingFile(null);
+    clearUploadError();
 
     if (file.size === 0) {
       setErrorCode('EMPTY_FILE');
@@ -290,16 +322,41 @@ export function UploadPage({
         30_000,
       );
 
-      const payload = (await response.json()) as Partial<ParsedResumeData> & {
-        code?: string;
-        message?: string;
-      };
+      const payload = await readJsonSafely<
+        Partial<ParsedResumeData> & {
+          code?: string;
+          message?: string;
+        }
+      >(response);
 
       if (!response.ok) {
         if (response.status === 429) {
-          onToast(payload.message ?? t(COPY.clientErrors.rateLimited, mode), 'tomato');
+          const msg = payload?.message ?? t(COPY.clientErrors.rateLimited, mode);
+          onToast(msg, 'tomato');
+          setErrorCode('RATE_LIMITED');
+          setErrorMessage(msg);
+          return;
         }
-        setErrorCode(isKnownErrorCode(payload.code) ? payload.code : 'CORRUPT_FILE');
+        if (response.status === 413) {
+          setErrorCode('FILE_TOO_LARGE');
+          setErrorMessage(payload?.message ?? null);
+          return;
+        }
+        if (response.status === 404 || response.status >= 502) {
+          setErrorCode('SERVICE_UNAVAILABLE');
+          setErrorMessage(
+            payload?.message ??
+              `${t(COPY.upload.errors.SERVICE_UNAVAILABLE, mode)} (HTTP ${response.status})`,
+          );
+          return;
+        }
+        setErrorCode(isKnownErrorCode(payload?.code) ? payload.code : 'PARSE_FAILED');
+        setErrorMessage(payload?.message ?? null);
+        return;
+      }
+
+      if (!payload || typeof payload.sanitizedText !== 'string') {
+        setErrorCode('SERVICE_UNAVAILABLE');
         return;
       }
 
@@ -310,6 +367,7 @@ export function UploadPage({
     } catch (err) {
       if (isAbortError(err)) {
         onToast(t(COPY.clientErrors.timeout, mode), 'tomato');
+        setErrorMessage(t(COPY.clientErrors.timeout, mode));
       }
       setErrorCode('NETWORK_ERROR');
     } finally {
@@ -323,7 +381,7 @@ export function UploadPage({
   const submitPaste = async (textOverride?: string) => {
     if (!requireConsent()) return;
     const content = (textOverride ?? pastedText).trim();
-    setErrorCode(null);
+    clearUploadError();
 
     if (content.length < 30) {
       setErrorCode('TEXT_TOO_SHORT');
@@ -342,16 +400,41 @@ export function UploadPage({
         30_000,
       );
 
-      const payload = (await response.json()) as Partial<ParsedResumeData> & {
-        code?: string;
-        message?: string;
-      };
+      const payload = await readJsonSafely<
+        Partial<ParsedResumeData> & {
+          code?: string;
+          message?: string;
+        }
+      >(response);
 
       if (!response.ok) {
         if (response.status === 429) {
-          onToast(payload.message ?? t(COPY.clientErrors.rateLimited, mode), 'tomato');
+          const msg = payload?.message ?? t(COPY.clientErrors.rateLimited, mode);
+          onToast(msg, 'tomato');
+          setErrorCode('RATE_LIMITED');
+          setErrorMessage(msg);
+          return;
         }
-        setErrorCode(isKnownErrorCode(payload.code) ? payload.code : 'TEXT_TOO_SHORT');
+        if (response.status === 413) {
+          setErrorCode('TEXT_TOO_LONG');
+          setErrorMessage(payload?.message ?? null);
+          return;
+        }
+        if (response.status === 404 || response.status >= 502) {
+          setErrorCode('SERVICE_UNAVAILABLE');
+          setErrorMessage(
+            payload?.message ??
+              `${t(COPY.upload.errors.SERVICE_UNAVAILABLE, mode)} (HTTP ${response.status})`,
+          );
+          return;
+        }
+        setErrorCode(isKnownErrorCode(payload?.code) ? payload.code : 'PARSE_FAILED');
+        setErrorMessage(payload?.message ?? null);
+        return;
+      }
+
+      if (!payload || typeof payload.sanitizedText !== 'string') {
+        setErrorCode('SERVICE_UNAVAILABLE');
         return;
       }
 
@@ -362,6 +445,7 @@ export function UploadPage({
     } catch (err) {
       if (isAbortError(err)) {
         onToast(t(COPY.clientErrors.timeout, mode), 'tomato');
+        setErrorMessage(t(COPY.clientErrors.timeout, mode));
       }
       setErrorCode('NETWORK_ERROR');
     } finally {
@@ -395,19 +479,26 @@ export function UploadPage({
         45_000,
       );
 
-      const payload = (await response.json()) as Partial<AnalysisResponse> & {
-        code?: string;
-        message?: string;
-      };
+      const payload = await readJsonSafely<
+        Partial<AnalysisResponse> & {
+          code?: string;
+          message?: string;
+        }
+      >(response);
 
       if (!response.ok) {
         const fallback =
-          payload.code === 'DAILY_CAP_REACHED'
+          payload?.code === 'DAILY_CAP_REACHED'
             ? t(COPY.clientErrors.dailyCap, mode)
             : response.status === 429
               ? t(COPY.clientErrors.rateLimited, mode)
               : t(COPY.analyze.errorGeneric, mode);
-        setAnalyzeError(payload.message ?? fallback);
+        setAnalyzeError(payload?.message ?? fallback);
+        return;
+      }
+
+      if (!payload || typeof payload.score !== 'number') {
+        setAnalyzeError(t(COPY.analyze.errorGeneric, mode));
         return;
       }
 
@@ -416,6 +507,18 @@ export function UploadPage({
       const rewardRes = recordResumeScored(rewards, payloadData.score);
       saveRewardsState(rewardRes.nextState);
       setRewards(rewardRes.nextState);
+      if (authUser) {
+        // Save strictly non-PII score summary & XP/streak only — never resume text.
+        void saveScoreSnapshot({
+          targetRole: payloadData.targetRole,
+          score: payloadData.score,
+          bandId: payloadData.band.id,
+        }).catch(() => {});
+        void saveMyProfile({
+          xp: rewardRes.nextState.xp,
+          streakCount: computeCurrentStreak(rewardRes.nextState.activeDates),
+        }).catch(() => {});
+      }
       if (rewardRes.unlockedBadges.includes('three_day_streak')) {
         triggerReaction(REACTION_MAP.three_day_streak);
       } else if (rewardRes.unlockedBadges.includes('score_up_10')) {
@@ -462,7 +565,7 @@ export function UploadPage({
   };
 
   const handleSwitchToPaste = () => {
-    setErrorCode(null);
+    clearUploadError();
     setTab('paste');
   };
 
@@ -829,6 +932,7 @@ export function UploadPage({
               <Card tone="paper" tape="top-left" shadow="lg" className="space-y-5">
                 {/* Required 18+ & Gemini consent check */}
                 <div
+                  ref={consentBoxRef}
                   className={`border-2 p-3.5 ${
                     consentError
                       ? 'border-tomato bg-tomato/10'
@@ -844,8 +948,16 @@ export function UploadPage({
                       type="checkbox"
                       checked={consentAccepted}
                       onChange={(e) => {
-                        setConsentAccepted(e.target.checked);
-                        if (e.target.checked) setConsentError(false);
+                        const checked = e.target.checked;
+                        setConsentAccepted(checked);
+                        if (checked) {
+                          setConsentError(false);
+                          if (pendingFile) {
+                            const queued = pendingFile;
+                            setPendingFile(null);
+                            void uploadFile(queued, { skipConsentCheck: true });
+                          }
+                        }
                       }}
                       className="mt-1 h-5 w-5 shrink-0 cursor-pointer accent-cobalt"
                     />
@@ -893,7 +1005,7 @@ export function UploadPage({
                   aria-label="Resume input method"
                   onKeyDown={(e) =>
                     handleTablistKeyDown(e, ['file', 'paste'] as const, tab, (next) => {
-                      setErrorCode(null);
+                      clearUploadError();
                       setTab(next);
                     })
                   }
@@ -904,7 +1016,7 @@ export function UploadPage({
                     role="tab"
                     aria-selected={tab === 'file'}
                     onClick={() => {
-                      setErrorCode(null);
+                      clearUploadError();
                       setTab('file');
                     }}
                     className={`inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap border-[3px] border-ink px-3 text-sm font-bold transition-colors ${
@@ -921,7 +1033,7 @@ export function UploadPage({
                     role="tab"
                     aria-selected={tab === 'paste'}
                     onClick={() => {
-                      setErrorCode(null);
+                      clearUploadError();
                       setTab('paste');
                     }}
                     className={`inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap border-[3px] border-ink px-3 text-sm font-bold transition-colors ${
@@ -977,6 +1089,13 @@ export function UploadPage({
                     >
                       {loading ? t(COPY.upload.readingFile, mode) : t(COPY.upload.dropAction, mode)}
                     </Button>
+                    {!consentAccepted ? (
+                      <p className="mt-3 text-xs font-bold text-ink-muted">
+                        {pendingFile
+                          ? `${pendingFile.name} — ${t(COPY.upload.pendingFileQueued, mode)}`
+                          : t(COPY.upload.consentReminderInline, mode)}
+                      </p>
+                    ) : null}
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -993,7 +1112,7 @@ export function UploadPage({
                       id="resume-paste-input"
                       value={pastedText}
                       onChange={(e) => {
-                        setErrorCode(null);
+                        clearUploadError();
                         setPastedText(e.target.value);
                       }}
                       disabled={loading}
@@ -1018,7 +1137,7 @@ export function UploadPage({
                           disabled={loading}
                           onClick={() => {
                             setPastedText('');
-                            setErrorCode(null);
+                            clearUploadError();
                           }}
                         >
                           {t(COPY.upload.clearText, mode)}
@@ -1037,7 +1156,7 @@ export function UploadPage({
                       <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
                       <div className="space-y-3">
                         <p className="text-sm font-bold leading-snug">
-                          {t(COPY.upload.errors[errorCode], mode)}
+                          {errorMessage ?? t(COPY.upload.errors[errorCode], mode)}
                         </p>
                         {tab === 'file' ? (
                           <button

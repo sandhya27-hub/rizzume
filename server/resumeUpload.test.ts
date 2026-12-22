@@ -147,3 +147,17 @@ test('rejects pasted text that is too short', () => {
     (err: unknown) => err instanceof ResumeParseError && err.code === 'TEXT_TOO_SHORT',
   );
 });
+
+test('parses a PDF sliced from a larger pooled Buffer with non-zero byteOffset', async () => {
+  const rawPdf = buildMinimalPdf('Morgan Ellis Data Analyst automated weekly SQL reports saving 6 hours.');
+  const pooled = Buffer.alloc(rawPdf.length + 128, 0x20);
+  rawPdf.copy(pooled, 64);
+  const sliced = pooled.subarray(64, 64 + rawPdf.length);
+  assert.equal(sliced.byteOffset, 64);
+
+  const parsed = await parseResumeBuffer(sliced);
+  assert.equal(parsed.source, 'pdf');
+  assert.ok(parsed.sanitizedText.includes('Morgan Ellis'));
+  assert.ok(parsed.sanitizedText.includes('SQL'));
+});
+

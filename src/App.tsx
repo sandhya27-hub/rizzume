@@ -1,31 +1,36 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import { LazyMotion, MotionConfig } from 'motion/react';
 import { COPY, t, type VoiceMode } from './copy';
 import { readInitialSoundEnabled, saveSoundEnabled } from './lib/sound';
+import { auth } from './lib/firebase';
 import { TopBar } from './components/TopBar';
 import { Footer } from './components/Footer';
 import { LandingDirectionsPage } from './pages/LandingDirectionsPage';
 import { Toast, type ToastItem, type ToastTone } from './components/ui/Toast';
 
-const StyleguidePage = lazy(() =>
-  import('./pages/StyleguidePage').then((mod) => ({ default: mod.StyleguidePage })),
-);
 const UploadPage = lazy(() =>
   import('./pages/UploadPage').then((mod) => ({ default: mod.UploadPage })),
 );
 const LegalPage = lazy(() =>
   import('./pages/LegalPage').then((mod) => ({ default: mod.LegalPage })),
 );
+const AccountPage = lazy(() =>
+  import('./pages/AccountPage').then((mod) => ({ default: mod.AccountPage })),
+);
 
-type AppRoute = '/' | '/styleguide' | '/upload' | '/privacy' | '/terms';
+type AppRoute = '/' | '/upload' | '/privacy' | '/terms' | '/login' | '/signup' | '/account';
 
 const VOICE_STORAGE_KEY = 'rizzume_voice_mode';
 
 function readInitialRoute(): AppRoute {
-  if (window.location.pathname === '/styleguide') return '/styleguide';
-  if (window.location.pathname === '/upload') return '/upload';
-  if (window.location.pathname === '/privacy') return '/privacy';
-  if (window.location.pathname === '/terms') return '/terms';
+  const path = window.location.pathname;
+  if (path === '/upload') return '/upload';
+  if (path === '/privacy') return '/privacy';
+  if (path === '/terms') return '/terms';
+  if (path === '/login') return '/login';
+  if (path === '/signup') return '/signup';
+  if (path === '/account') return '/account';
   return '/';
 }
 
@@ -45,6 +50,16 @@ export default function App() {
   const [mode, setMode] = useState<VoiceMode>(readInitialVoiceMode);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(readInitialSoundEnabled);
   const [toast, setToast] = useState<ToastItem | null>(null);
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setAuthUser(user);
+      setAuthReady(true);
+    });
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     const onPopState = () => setRoute(readInitialRoute());
@@ -58,6 +73,15 @@ export default function App() {
     }
     setRoute(nextRoute);
     window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  const setVoiceMode = useCallback((next: VoiceMode) => {
+    setMode(next);
+    try {
+      window.localStorage.setItem(VOICE_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage restrictions
+    }
   }, []);
 
   const toggleMode = useCallback(() => {
@@ -88,7 +112,10 @@ export default function App() {
     setToast(null);
   }, []);
 
-  const headerRoute = route === '/styleguide' ? '/styleguide' : '/';
+  const headerRoute: '/' | '/account' =
+    route === '/login' || route === '/signup' || route === '/account' ? '/account' : '/';
+
+  const firstName = authUser?.displayName?.trim().split(/\s+/)[0]?.slice(0, 14) || undefined;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -105,6 +132,8 @@ export default function App() {
             route={headerRoute}
             mode={mode}
             soundEnabled={soundEnabled}
+            isSignedIn={Boolean(authUser)}
+            userLabel={firstName}
             onNavigate={navigate}
             onToggleMode={toggleMode}
             onToggleSound={toggleSound}
@@ -120,16 +149,11 @@ export default function App() {
                 </main>
               }
             >
-              {route === '/styleguide' ? (
-                <StyleguidePage
-                  mode={mode}
-                  onBack={() => navigate('/')}
-                  onToast={showToast}
-                />
-              ) : route === '/upload' ? (
+              {route === '/upload' ? (
                 <UploadPage
                   mode={mode}
                   soundEnabled={soundEnabled}
+                  authUser={authUser}
                   onBack={() => navigate('/')}
                   onNavigateLegal={(kind) => navigate(kind === 'privacy' ? '/privacy' : '/terms')}
                   onToast={showToast}
@@ -141,10 +165,20 @@ export default function App() {
                   onBack={() => navigate('/')}
                   onSwitchKind={(kind) => navigate(kind === 'privacy' ? '/privacy' : '/terms')}
                 />
+              ) : route === '/login' || route === '/signup' || route === '/account' ? (
+                <AccountPage
+                  initialTab={route === '/signup' ? 'signup' : 'login'}
+                  mode={mode}
+                  authUser={authUser}
+                  authReady={authReady}
+                  onModeChange={setVoiceMode}
+                  onBack={() => navigate('/')}
+                  onStartReview={() => navigate('/upload')}
+                  onToast={showToast}
+                />
               ) : (
                 <LandingDirectionsPage
                   mode={mode}
-                  onNavigateStyleguide={() => navigate('/styleguide')}
                   onStartReview={() => navigate('/upload')}
                   onToast={showToast}
                 />

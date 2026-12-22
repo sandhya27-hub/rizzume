@@ -33,6 +33,31 @@ import {
   createRateLimitStore,
   loadRateLimitConfig,
 } from './server/rateLimiter';
+import { requireAuth, type AuthRequest } from './src/middleware/auth.ts';
+import {
+  deleteUserAccountData,
+  getOrCreateUser,
+  getScoreHistoryForUid,
+  recordScoreSnapshot,
+  updateUserProfile,
+} from './src/db/users.ts';
+
+const EXPERIENCE_LEVELS = ['', 'student', 'junior', 'mid', 'senior'] as const;
+
+const accountProfileUpdateSchema = z.object({
+  displayName: z.string().trim().max(80).optional(),
+  targetRole: z.string().trim().max(80).optional(),
+  experienceLevel: z.enum(EXPERIENCE_LEVELS).optional(),
+  voiceMode: z.enum(['genz', 'plain']).optional(),
+  xp: z.number().int().min(0).max(1_000_000).optional(),
+  streakCount: z.number().int().min(0).max(10_000).optional(),
+});
+
+const scoreSnapshotSchema = z.object({
+  targetRole: z.string().trim().min(1).max(80),
+  score: z.number().finite().min(0).max(100),
+  bandId: z.string().trim().min(1).max(40),
+});
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -78,7 +103,7 @@ const upload = multer({
   limits: {
     fileSize: MAX_FILE_BYTES,
     files: 1,
-    fields: 2,
+    fields: 10,
   },
 });
 
@@ -107,6 +132,8 @@ function handleSingleFileUpload(req: Request, res: Response, next: NextFunction)
       return;
     }
 
+    const code = err instanceof multer.MulterError ? err.code : 'UNKNOWN_UPLOAD_ERROR';
+    console.warn(JSON.stringify({ event: 'upload_receive_failed', code }));
     res.status(400).json({
       code: 'UPLOAD_ERROR',
       message: 'Could not receive that file. Try uploading again or paste your resume text.',
@@ -157,7 +184,7 @@ async function createApp() {
   // Strict JSON size cap for pasted resumes (never log request bodies).
   app.use('/api/resume/parse', lightRateLimit, (req, res, next) => {
     setNoStore(res);
-    const contentType = req.headers['content-type'] ?? '';
+    const contentType = String(req.headers['content-type'] ?? '').toLowerCase();
     if (contentType.includes('multipart/form-data')) {
       handleSingleFileUpload(req, res, next);
       return;
@@ -168,7 +195,7 @@ async function createApp() {
   app.post('/api/resume/parse', async (req: Request, res: Response) => {
     setNoStore(res);
     try {
-      const contentType = req.headers['content-type'] ?? '';
+      const contentType = String(req.headers['content-type'] ?? '').toLowerCase();
 
       if (contentType.includes('multipart/form-data')) {
         const file = req.file;
@@ -207,7 +234,9 @@ async function createApp() {
         return;
       }
 
-      // Generic error message; never leak stack traces or document contents.
+      // Log non-PII error type only; never leak stack traces or document contents.
+      const errName = error instanceof Error ? error.name : 'UnknownError';
+      console.warn(JSON.stringify({ event: 'resume_parse_unexpected', errorName: errName }));
       res.status(500).json({
         code: 'PARSE_FAILED',
         message: 'Something went wrong reading that resume. Try pasting the text instead.',
@@ -388,14 +417,128 @@ async function createApp() {
     },
   );
 
-  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
-    if (err && typeof err === 'object' && 'type' in err && (err as { type?: string }).type === 'entity.parse.failed') {
-      setNoStore(res);
-      res.status(400).json({
-        code: 'INVALID_REQUEST',
-        message: 'Could not read that request. Try again or paste your resume text.',
+  // Authenticated account routes backed by Cloud SQL PostgreSQL (non-PII profile & score summary only).
+  app.get('/api/account/me', lightRateLimit, requireAuth, async (req: AuthRequest, res: Response) => {
+    setNoStore(res);
+    try {
+      const uid = req.user!.uid;
+      const email = req.user!.email ?? '';
+      const defaultName = typeof req.user!.name === 'string' ? req.user!.name : '';
+      const profile = await getOrCreateUser(uid, email, defaultName);
+      const history = await getScoreHistoryForUid(uid, 10);
+      res.json({ profile, history });
+    } catch (error) {
+      res.status(500).json({
+        code: 'ACCOUNT_LOAD_FAILED',
+        message: error instanceof Error ? error.message : 'Could not load your account right now.',
       });
-      return;
+    }
+  });
+
+  app.patch(
+    '/api/account/profile',
+    lightRateLimit,
+    requireAuth,
+    express.json({ limit: '16kb' }),
+    async (req: AuthRequest, res: Response) => {
+      setNoStore(res);
+      const parsedBody = accountProfileUpdateSchema.safeParse(req.body);
+      if (!parsedBody.success) {
+        const firstIssue = parsedBody.error.issues[0];
+        res.status(400).json({
+          code: 'INVALID_PROFILE',
+          message: firstIssue?.message ?? 'Check your profile fields and try again.',
+        });
+        return;
+      }
+
+      try {
+        const uid = req.user!.uid;
+        const email = req.user!.email ?? '';
+        const profile = await updateUserProfile(uid, email, parsedBody.data);
+        res.json({ profile });
+      } catch (error) {
+        res.status(500).json({
+          code: 'PROFILE_SAVE_FAILED',
+          message: error instanceof Error ? error.message : 'Could not save your profile right now.',
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/account/scores',
+    lightRateLimit,
+    requireAuth,
+    express.json({ limit: '16kb' }),
+    async (req: AuthRequest, res: Response) => {
+      setNoStore(res);
+      const parsedBody = scoreSnapshotSchema.safeParse(req.body);
+      if (!parsedBody.success) {
+        const firstIssue = parsedBody.error.issues[0];
+        res.status(400).json({
+          code: 'INVALID_SCORE',
+          message: firstIssue?.message ?? 'Invalid score summary.',
+        });
+        return;
+      }
+
+      try {
+        const uid = req.user!.uid;
+        const email = req.user!.email ?? '';
+        const result = await recordScoreSnapshot(uid, email, parsedBody.data);
+        res.status(201).json(result);
+      } catch (error) {
+        res.status(500).json({
+          code: 'SCORE_SAVE_FAILED',
+          message: error instanceof Error ? error.message : 'Could not save your score snapshot right now.',
+        });
+      }
+    },
+  );
+
+  app.delete('/api/account/me', lightRateLimit, requireAuth, async (req: AuthRequest, res: Response) => {
+    setNoStore(res);
+    try {
+      const uid = req.user!.uid;
+      await deleteUserAccountData(uid);
+      res.json({ deleted: true });
+    } catch (error) {
+      res.status(500).json({
+        code: 'ACCOUNT_DELETE_FAILED',
+        message: error instanceof Error ? error.message : 'Could not delete your account data right now.',
+      });
+    }
+  });
+
+  // Ensure unknown API endpoints always return JSON 404 rather than SPA HTML.
+  app.use('/api', (_req: Request, res: Response) => {
+    setNoStore(res);
+    res.status(404).json({
+      code: 'NOT_FOUND',
+      message: 'That API endpoint could not be found.',
+    });
+  });
+
+  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (err && typeof err === 'object' && 'type' in err) {
+      const errType = (err as { type?: string }).type;
+      if (errType === 'entity.too.large') {
+        setNoStore(res);
+        res.status(413).json({
+          code: 'TEXT_TOO_LONG',
+          message: 'That pasted text is too long. Trim it to your main resume pages and try again.',
+        });
+        return;
+      }
+      if (errType === 'entity.parse.failed') {
+        setNoStore(res);
+        res.status(400).json({
+          code: 'INVALID_REQUEST',
+          message: 'Could not read that request. Try again or paste your resume text.',
+        });
+        return;
+      }
     }
     next(err);
   });
