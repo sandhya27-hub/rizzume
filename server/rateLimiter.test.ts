@@ -172,3 +172,62 @@ test('UpstashRedisRateLimitStore uses REST pipeline for multi-instance scaling',
     globalThis.fetch = originalFetch;
   }
 });
+
+test('loadRateLimitConfig uses generous defaults for full review + 6-question interview sessions', async () => {
+  const { loadRateLimitConfig } = await import('./rateLimiter');
+  const cfg = loadRateLimitConfig({});
+  assert.ok(cfg.ipWindowMax >= 40);
+  assert.ok(cfg.lightIpWindowMax >= 100);
+  assert.ok(cfg.dailyCap >= 1000);
+});
+
+test('createRateLimitMiddleware isolates different signed-in users sharing the same IP when keyBy is userOrIp', async () => {
+  const { createRateLimitMiddleware } = await import('./rateLimiter');
+  await withTempStorePath(async (filePath) => {
+    const store = new FileRateLimitStore(filePath);
+    const mw = createRateLimitMiddleware({
+      store,
+      bucket: 'ai',
+      limit: 1,
+      windowMs: 60_000,
+      countDailyCap: true,
+      dailyCap: 10,
+      keyBy: 'userOrIp',
+    });
+
+    const invoke = async (uid: string) => {
+      let nextCalled = false;
+      let statusCode = 200;
+      const req = {
+        ip: '203.0.113.99',
+        socket: { remoteAddress: '203.0.113.99' },
+        user: { uid },
+      } as unknown as Parameters<typeof mw>[0];
+      const res = {
+        setHeader() {
+          return this;
+        },
+        status(code: number) {
+          statusCode = code;
+          return this;
+        },
+        json() {
+          return this;
+        },
+      } as unknown as Parameters<typeof mw>[1];
+      await mw(req, res, () => {
+        nextCalled = true;
+      });
+      return { nextCalled, statusCode };
+    };
+
+    const user1First = await invoke('uid-alice');
+    const user2First = await invoke('uid-bob');
+    const user1Second = await invoke('uid-alice');
+
+    assert.deepEqual(user1First, { nextCalled: true, statusCode: 200 });
+    assert.deepEqual(user2First, { nextCalled: true, statusCode: 200 });
+    assert.deepEqual(user1Second, { nextCalled: false, statusCode: 429 });
+  });
+});
+

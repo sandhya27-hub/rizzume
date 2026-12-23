@@ -163,6 +163,16 @@ export function createApiApp(options: ApiAppOptions = {}): express.Express {
     windowMs: rlConfig.windowMs,
     countDailyCap: true,
     dailyCap: rlConfig.dailyCap,
+    keyBy: 'userOrIp',
+  });
+  const answerRateLimit = createRateLimitMiddleware({
+    store: rlStore,
+    bucket: 'interview-answer',
+    limit: rlConfig.ipWindowMax,
+    windowMs: rlConfig.windowMs,
+    countDailyCap: true,
+    dailyCap: rlConfig.dailyCap,
+    keyBy: 'userOrIp',
   });
   const lightRateLimit = createRateLimitMiddleware({
     store: rlStore,
@@ -238,8 +248,9 @@ export function createApiApp(options: ApiAppOptions = {}): express.Express {
 
   app.post(
     '/api/analyze',
-    aiRateLimit,
+    lightRateLimit,
     requireAuth,
+    aiRateLimit,
     express.json({ limit: '256kb' }),
     async (req: Request, res: Response) => {
       setNoStore(res);
@@ -274,8 +285,9 @@ export function createApiApp(options: ApiAppOptions = {}): express.Express {
 
   app.post(
     '/api/interview/start',
-    aiRateLimit,
+    lightRateLimit,
     requireAuth,
+    aiRateLimit,
     express.json({ limit: '256kb' }),
     async (req: Request, res: Response) => {
       setNoStore(res);
@@ -310,7 +322,7 @@ export function createApiApp(options: ApiAppOptions = {}): express.Express {
 
   app.post(
     '/api/interview/answer',
-    aiRateLimit,
+    lightRateLimit,
     requireAuth,
     express.json({ limit: '256kb' }),
     async (req: Request, res: Response) => {
@@ -364,6 +376,24 @@ export function createApiApp(options: ApiAppOptions = {}): express.Express {
           });
           return;
         }
+
+        // Only apply Gemini answer rate limits to typed answers that actually invoke Gemini;
+        // instant MCQ checks stay zero-cost and never consume AI quota.
+        const allowed = await new Promise<boolean>((resolve) => {
+          let settled = false;
+          const finish = (value: boolean) => {
+            if (settled) return;
+            settled = true;
+            res.off('finish', onStop);
+            res.off('close', onStop);
+            resolve(value);
+          };
+          const onStop = () => finish(false);
+          res.once('finish', onStop);
+          res.once('close', onStop);
+          void answerRateLimit(req, res, () => finish(true));
+        });
+        if (!allowed) return;
 
         const graded = await gradeTypedAnswer(entry, typedAnswer);
         res.json(graded);

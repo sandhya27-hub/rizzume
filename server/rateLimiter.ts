@@ -69,10 +69,10 @@ export function loadRateLimitConfig(env: NodeJS.ProcessEnv = process.env): RateL
     : path.resolve(process.cwd(), '.data', 'rate-limits.json');
   const storePath = env.RATE_LIMIT_STORE_PATH?.trim() || defaultStorePath;
   return {
-    ipWindowMax: parsePositiveInt(env.RATE_LIMIT_MAX_PER_WINDOW, 10, 1, 1000),
-    lightIpWindowMax: parsePositiveInt(env.RATE_LIMIT_LIGHT_MAX_PER_WINDOW, 30, 1, 2000),
+    ipWindowMax: parsePositiveInt(env.RATE_LIMIT_MAX_PER_WINDOW, 40, 1, 1000),
+    lightIpWindowMax: parsePositiveInt(env.RATE_LIMIT_LIGHT_MAX_PER_WINDOW, 100, 1, 2000),
     windowMs: windowMinutes * 60 * 1000,
-    dailyCap: parsePositiveInt(env.DAILY_USAGE_CAP, 250, 1, 100_000),
+    dailyCap: parsePositiveInt(env.DAILY_USAGE_CAP, 1000, 1, 100_000),
     storePath,
   };
 }
@@ -339,12 +339,19 @@ export function createRateLimitMiddleware(options: {
   windowMs: number;
   countDailyCap: boolean;
   dailyCap: number;
+  keyBy?: 'ip' | 'userOrIp';
 }) {
   return async (req: Request, res: Response, next: NextFunction) => {
     const nowMs = Date.now();
     const dayKey = getUtcDayKey(nowMs);
-    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    const hashedIp = hashClientIp(clientIp, dayKey);
+    const verifiedUid =
+      options.keyBy === 'userOrIp'
+        ? (req as Request & { user?: { uid?: string } }).user?.uid?.trim()
+        : undefined;
+    const rawKey = verifiedUid
+      ? `uid:${verifiedUid}`
+      : req.ip || req.socket.remoteAddress || 'unknown';
+    const hashedIp = hashClientIp(rawKey, dayKey);
 
     try {
       const check = await options.store.consume({
@@ -378,7 +385,9 @@ export function createRateLimitMiddleware(options: {
         const waitMinutes = Math.max(1, Math.ceil(check.retryAfterSec / 60));
         res.status(429).json({
           code: 'RATE_LIMITED',
-          message: `You hit the quick request limit from this connection. Take a breather and try again in about ${waitMinutes} min.`,
+          message: verifiedUid
+            ? `You hit the request limit for this account. Take a short breather and try again in about ${waitMinutes} min.`
+            : `You hit the quick request limit from this connection. Take a breather and try again in about ${waitMinutes} min.`,
           retryAfterSec: check.retryAfterSec,
         });
         return;
