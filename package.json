@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/lib/contrast.test.ts src/copy.test.ts src/lib/rewards.test.ts src/lib/reactions.test.ts server/resumeUpload.test.ts server/analyze.test.ts server/interview.test.ts server/rateLimiter.test.ts"
+    "test": "tsx --test src/lib/contrast.test.ts src/copy.test.ts src/lib/rewards.test.ts src/lib/reactions.test.ts src/lib/clientResumeParser.test.ts server/resumeUpload.test.ts server/analyze.test.ts server/interview.test.ts server/rateLimiter.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

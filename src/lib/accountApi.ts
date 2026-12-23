@@ -28,12 +28,19 @@ export interface ScoreSnapshot {
 async function parseErrorMessage(response: Response, fallback: string): Promise<string> {
   try {
     const raw = await response.text();
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as { message?: string; error?: string };
-    return parsed.message ?? parsed.error ?? fallback;
+    if (raw) {
+      const parsed = JSON.parse(raw) as { message?: string; error?: string };
+      if (parsed.message || parsed.error) {
+        return parsed.message ?? parsed.error ?? fallback;
+      }
+    }
   } catch {
-    return fallback;
+    // Non-JSON response body (e.g. HTML 404 from a static host or proxy).
   }
+  if (response.status === 404) {
+    return 'Signed in, but the account server returned HTTP 404 on this host. Redeploy with the Node server (npm start) to save and load profiles.';
+  }
+  return `${fallback} (HTTP ${response.status})`;
 }
 
 export async function fetchMyAccount(): Promise<{

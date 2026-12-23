@@ -618,6 +618,10 @@ export const COPY = {
       genz: 'Rizzume hit today\'s free review limit across everyone. Fresh quota resets after midnight UTC.',
       plain: 'The daily free review limit has been reached. Quota resets at midnight UTC.',
     },
+    backendMissing: {
+      genz: 'Your resume loaded fine, but the review server is missing on this host (HTTP 404). Redeploy with the Node server (npm start) to run scoring.',
+      plain: 'Your resume was read locally, but the backend API server returned HTTP 404. Redeploy with the Node server (npm start) to run resume scoring.',
+    },
   },
   footer: {
     tagline: {
@@ -767,6 +771,26 @@ export const COPY = {
     errorAuthPopup: {
       genz: 'Sign-in window closed or blocked. Allow pop-ups and try again.',
       plain: 'The sign-in popup was closed or blocked. Allow pop-ups and try again.',
+    },
+    errorAuthDomain: {
+      genz: 'This web address is not approved for Google sign-in yet. Add it in Firebase Console → Authentication → Settings → Authorized domains, or review a resume as a guest.',
+      plain: 'This domain is not listed under Firebase Authorized domains for Google sign-in. Add it in Firebase Console → Authentication → Settings → Authorized domains, or continue as a guest.',
+    },
+    errorAuthProvider: {
+      genz: 'Google sign-in is turned off in Firebase right now. Turn it on in Firebase Console → Authentication → Sign-in method.',
+      plain: 'Google sign-in is not enabled in Firebase Authentication. Enable it in Firebase Console → Authentication → Sign-in method.',
+    },
+    errorAuthNetwork: {
+      genz: 'Could not reach Google sign-in. Check your connection or ad-blocker and try again.',
+      plain: 'A network error interrupted Google sign-in. Check your connection or browser blockers and try again.',
+    },
+    errorAuthDifferentCredential: {
+      genz: 'That email already uses a different sign-in method. Try signing in with the original one.',
+      plain: 'An account already exists with this email using a different sign-in method.',
+    },
+    errorAccountBackendMissing: {
+      genz: 'Signed in fine, but the account server returned HTTP 404 on this host. Redeploy with the Node server (npm start) to load saved profiles.',
+      plain: 'Signed in, but the backend account API returned HTTP 404. Redeploy with the Node server (npm start) to save and load account data.',
     },
     errorGeneric: {
       genz: 'Could not reach your account right now. Try again in a sec.',

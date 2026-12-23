@@ -343,6 +343,27 @@ export function UploadPage({
           return;
         }
         if (response.status === 404 || response.status >= 502) {
+          try {
+            const { ClientResumeParseError, parseResumeFileClient } = await import(
+              '../lib/clientResumeParser'
+            );
+            try {
+              const localParsed = await parseResumeFileClient(file);
+              setFileLabel(file.name);
+              setParsed(localParsed);
+              setAnalyzeError(null);
+              onToast(t(COPY.upload.successTitle, mode), 'lime');
+              return;
+            } catch (localErr) {
+              if (localErr instanceof ClientResumeParseError) {
+                setErrorCode(localErr.code);
+                setErrorMessage(localErr.message);
+                return;
+              }
+            }
+          } catch {
+            // Fall through to standard unavailable error if lazy chunk fails to load.
+          }
           setErrorCode('SERVICE_UNAVAILABLE');
           setErrorMessage(
             payload?.message ??
@@ -421,6 +442,27 @@ export function UploadPage({
           return;
         }
         if (response.status === 404 || response.status >= 502) {
+          try {
+            const { ClientResumeParseError, parsePastedResumeClient } = await import(
+              '../lib/clientResumeParser'
+            );
+            try {
+              const localParsed = parsePastedResumeClient(content);
+              setFileLabel(t(COPY.upload.sourcePaste, mode));
+              setParsed(localParsed);
+              setAnalyzeError(null);
+              onToast(t(COPY.upload.successTitle, mode), 'lime');
+              return;
+            } catch (localErr) {
+              if (localErr instanceof ClientResumeParseError) {
+                setErrorCode(localErr.code);
+                setErrorMessage(localErr.message);
+                return;
+              }
+            }
+          } catch {
+            // Fall through to standard unavailable error if lazy chunk fails to load.
+          }
           setErrorCode('SERVICE_UNAVAILABLE');
           setErrorMessage(
             payload?.message ??
@@ -492,7 +534,9 @@ export function UploadPage({
             ? t(COPY.clientErrors.dailyCap, mode)
             : response.status === 429
               ? t(COPY.clientErrors.rateLimited, mode)
-              : t(COPY.analyze.errorGeneric, mode);
+              : response.status === 404 && !payload?.message
+                ? t(COPY.clientErrors.backendMissing, mode)
+                : t(COPY.analyze.errorGeneric, mode);
         setAnalyzeError(payload?.message ?? fallback);
         return;
       }

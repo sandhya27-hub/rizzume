@@ -142,10 +142,27 @@ export function AccountPage({
     } catch (err) {
       const code =
         err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request') {
+      if (
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/popup-blocked' ||
+        code === 'auth/cancelled-popup-request'
+      ) {
         setAuthError(t(COPY.account.errorAuthPopup, mode));
+      } else if (code === 'auth/unauthorized-domain') {
+        const host = window.location.hostname || 'this domain';
+        setAuthError(`${t(COPY.account.errorAuthDomain, mode)} (${host})`);
+      } else if (code === 'auth/operation-not-allowed') {
+        setAuthError(t(COPY.account.errorAuthProvider, mode));
+      } else if (code === 'auth/network-request-failed') {
+        setAuthError(t(COPY.account.errorAuthNetwork, mode));
+      } else if (code === 'auth/account-exists-with-different-credential') {
+        setAuthError(t(COPY.account.errorAuthDifferentCredential, mode));
       } else {
-        setAuthError(t(COPY.account.errorGeneric, mode));
+        setAuthError(
+          code
+            ? `${t(COPY.account.errorGeneric, mode)} (${code})`
+            : t(COPY.account.errorGeneric, mode),
+        );
       }
     } finally {
       setAuthBusy(false);
