@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { LazyMotion, MotionConfig } from 'motion/react';
 import { COPY, t, type VoiceMode } from './copy';
-import { readInitialSoundEnabled, saveSoundEnabled } from './lib/sound';
+import { playReactionSound, readInitialSoundEnabled, saveSoundEnabled } from './lib/sound';
 import { auth, completeGoogleRedirect } from './lib/firebase';
 import { fetchMyAccount } from './lib/accountApi';
 import { TopBar } from './components/TopBar';
@@ -59,7 +59,7 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [redirectAuthErrorCode, setRedirectAuthErrorCode] = useState<string | null>(null);
 
-  const intendedRouteRef = useRef<'/' | '/upload' | '/account'>('/');
+  const intendedRouteRef = useRef<'/' | '/upload' | '/account'>('/upload');
   const syncedUidRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -101,14 +101,21 @@ export default function App() {
   );
 
   // Enforce mandatory sign-in: redirect protected routes to /login when signed out,
-  // and send freshly signed-in users into their intended route (default /).
+  // and send freshly signed-in users directly to the resume upload page (/upload)
+  // unless they explicitly requested /account.
   useEffect(() => {
     if (!authReady) return;
 
     if (!authUser) {
       syncedUidRef.current = null;
       if (!isPublicRoute(route)) {
-        intendedRouteRef.current = route === '/upload' || route === '/account' ? route : '/';
+        const nextTarget: '/upload' | '/account' = route === '/account' ? '/account' : '/upload';
+        intendedRouteRef.current = nextTarget;
+        try {
+          window.sessionStorage.setItem('rizzume_post_login_route', nextTarget);
+        } catch {
+          // Ignore storage restrictions
+        }
         navigate('/login', { replace: true });
       }
       return;
@@ -121,8 +128,18 @@ export default function App() {
     }
 
     if (route === '/login' || route === '/signup') {
-      const target = intendedRouteRef.current || '/';
-      intendedRouteRef.current = '/';
+      let savedTarget: string | null = null;
+      try {
+        savedTarget = window.sessionStorage.getItem('rizzume_post_login_route');
+        window.sessionStorage.removeItem('rizzume_post_login_route');
+      } catch {
+        // Ignore storage restrictions
+      }
+      const target: '/upload' | '/account' =
+        savedTarget === '/account' || intendedRouteRef.current === '/account'
+          ? '/account'
+          : '/upload';
+      intendedRouteRef.current = '/upload';
       navigate(target, { replace: true });
     }
   }, [authReady, authUser, navigate, route]);
@@ -148,10 +165,58 @@ export default function App() {
     });
   }, []);
 
+  // Sync active visual theme mode on <html> so Plain mode transforms the entire app.
+  useEffect(() => {
+    document.documentElement.setAttribute('data-voice-mode', mode);
+  }, [mode]);
+
+  // Global tactile click audio whenever sound mode is ON.
+  useEffect(() => {
+    if (!soundEnabled) return;
+    const onClick = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const interactive = target.closest(
+        'button, a[href], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], summary, select, input[type="checkbox"], input[type="radio"]',
+      );
+      if (!interactive) return;
+      if (interactive.hasAttribute('disabled') || interactive.getAttribute('aria-disabled') === 'true') {
+        return;
+      }
+      if (
+        interactive.getAttribute('data-sound') === 'none' ||
+        interactive.getAttribute('data-sound-toggle') === 'true'
+      ) {
+        return;
+      }
+
+      if (interactive.getAttribute('role') === 'tab') {
+        playReactionSound('tab', true);
+      } else if (
+        interactive.hasAttribute('aria-pressed') ||
+        interactive.getAttribute('role') === 'switch' ||
+        interactive.getAttribute('role') === 'checkbox' ||
+        (interactive instanceof HTMLInputElement &&
+          (interactive.type === 'checkbox' || interactive.type === 'radio'))
+      ) {
+        playReactionSound('toggle', true);
+      } else if (interactive.tagName === 'A') {
+        playReactionSound('link', true);
+      } else {
+        playReactionSound('click', true);
+      }
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, [soundEnabled]);
+
   const toggleSound = useCallback(() => {
     setSoundEnabled((prev) => {
       const next = !prev;
       saveSoundEnabled(next);
+      if (next) {
+        playReactionSound('confirm', true);
+      }
       return next;
     });
   }, []);

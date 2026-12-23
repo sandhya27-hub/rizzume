@@ -29,7 +29,7 @@ export function HandUnderline({
         aria-hidden="true"
         viewBox="0 0 220 18"
         preserveAspectRatio="none"
-        className="pointer-events-none absolute -bottom-1.5 left-0 z-0 h-[0.34em] w-full overflow-visible"
+        className="hand-underline-svg pointer-events-none absolute -bottom-1.5 left-0 z-0 h-[0.34em] w-full overflow-visible"
       >
         <path
           d="M2 11 C46 5, 108 14, 162 8 C186 5, 204 9, 218 7"

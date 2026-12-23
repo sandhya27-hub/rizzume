@@ -42,6 +42,7 @@
     /* Subtle photocopied paper dot grain — monochrome flat ink, zero gradients */
     background-image: radial-gradient(rgba(20, 20, 20, 0.065) 1px, transparent 1px);
     background-size: 16px 16px;
+    transition: background-color 200ms ease, color 200ms ease;
   }
 
   h1,
@@ -64,6 +65,115 @@
     outline: 3px solid var(--color-cobalt);
     outline-offset: 2px;
   }
+}
+
+/* ==========================================================================
+   Plain Mode — Calm, Crisp, Executive Editorial Theme
+   Transforms the entire app visually when `data-voice-mode="plain"` is set.
+   ========================================================================== */
+html[data-voice-mode="plain"] {
+  --color-paper: #f4f6f9;
+  --color-paper-surface: #ffffff;
+  --color-paper-deep: #e6ebf2;
+  --color-ink: #0f172a;
+  --color-ink-muted: #475569;
+  --color-tape: transparent;
+  --color-tomato: #1e3a8a;
+  --color-tomato-bright: #1d4ed8;
+  --color-lime: #dbeafe;
+  --color-cobalt: #1d4ed8;
+  --font-display: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --shadow-zine-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-zine: 0 4px 12px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-zine-lg: 0 10px 28px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+html[data-voice-mode="plain"] body {
+  background-image: none;
+  background-color: #f4f6f9;
+}
+
+html[data-voice-mode="plain"] h1,
+html[data-voice-mode="plain"] h2,
+html[data-voice-mode="plain"] h3,
+html[data-voice-mode="plain"] .font-display {
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+/* Remove decorative tape strips & hand-drawn squiggly underlines */
+html[data-voice-mode="plain"] .zine-tape,
+html[data-voice-mode="plain"] .hand-underline-svg {
+  display: none !important;
+}
+
+/* Soften heavy zine borders to crisp executive hairlines & gentle corners */
+html[data-voice-mode="plain"] [class*="border-[3px]"],
+html[data-voice-mode="plain"] .zine-border {
+  border-width: 1px !important;
+  border-color: #cbd5e1 !important;
+  border-radius: 0.75rem;
+}
+
+html[data-voice-mode="plain"] [class*="border-2"]:not(.border-dashed),
+html[data-voice-mode="plain"] .zine-border-thin {
+  border-width: 1px !important;
+  border-color: #cbd5e1 !important;
+  border-radius: 0.5rem;
+}
+
+html[data-voice-mode="plain"] header {
+  border-bottom-width: 1px !important;
+  border-bottom-color: #e2e8f0 !important;
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  border-radius: 0 !important;
+}
+
+html[data-voice-mode="plain"] footer {
+  border-top-width: 1px !important;
+  border-top-color: #e2e8f0 !important;
+  background-color: #ffffff !important;
+  border-radius: 0 !important;
+}
+
+/* Replace hard offset comic shadows with clean subtle elevation */
+html[data-voice-mode="plain"] [class*="shadow-[2px_2px_0px"],
+html[data-voice-mode="plain"] [class*="shadow-[3px_3px_0px"],
+html[data-voice-mode="plain"] [class*="shadow-[4px_4px_0px"],
+html[data-voice-mode="plain"] .zine-shadow-sm {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+}
+
+html[data-voice-mode="plain"] [class*="shadow-[5px_5px_0px"],
+html[data-voice-mode="plain"] [class*="shadow-[6px_6px_0px"],
+html[data-voice-mode="plain"] [class*="shadow-[8px_8px_0px"],
+html[data-voice-mode="plain"] .zine-shadow,
+html[data-voice-mode="plain"] .zine-shadow-lg {
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+}
+
+html[data-voice-mode="plain"] button,
+html[data-voice-mode="plain"] input,
+html[data-voice-mode="plain"] select,
+html[data-voice-mode="plain"] textarea {
+  border-radius: 0.5rem !important;
+}
+
+html[data-voice-mode="plain"] .zine-ruled {
+  background-image: none;
+  background-color: #ffffff;
+}
+
+/* Clean semantic error alert contrast in Plain mode (keep alerts clearly red) */
+html[data-voice-mode="plain"] [role="alert"] {
+  background-color: #b91c1c !important;
+  border-color: #991b1b !important;
+  color: #ffffff !important;
+}
+
+/* Keep the primary action button sleek with subtle press feedback */
+html[data-voice-mode="plain"] button:hover {
+  transform: none;
 }
 
 /* Photocopied Zine Utilities */

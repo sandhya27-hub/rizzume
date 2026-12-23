@@ -1,6 +1,14 @@
 export const SOUND_STORAGE_KEY = 'rizzume_sound_enabled';
 
-export type SoundEffectKind = 'stamp' | 'fix' | 'streak';
+export type SoundEffectKind =
+  | 'click'
+  | 'tab'
+  | 'toggle'
+  | 'link'
+  | 'confirm'
+  | 'stamp'
+  | 'fix'
+  | 'streak';
 
 /**
  * Sound is strictly OFF by default. Only returns true if the user explicitly
@@ -25,20 +33,15 @@ export function saveSoundEnabled(enabled: boolean): void {
 }
 
 let audioCtx: AudioContext | null = null;
+let noiseBuffer: AudioBuffer | null = null;
+let lastPlayedAtMs = 0;
 
-/**
- * Plays a short, zero-asset synthesized stamp/tick chime ONLY when `enabled` is true.
- * AudioContext is never created while sound stays off (default).
- */
-export function playReactionSound(kind: SoundEffectKind, enabled: boolean): void {
-  if (!enabled || typeof window === 'undefined') return;
-  const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  if (prefersReduced) return;
-
+function ensureAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
   const AudioCtor =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AudioCtor) return;
+  if (!AudioCtor) return null;
 
   try {
     if (!audioCtx) {
@@ -47,47 +50,238 @@ export function playReactionSound(kind: SoundEffectKind, enabled: boolean): void
     if (audioCtx.state === 'suspended') {
       void audioCtx.resume();
     }
+    if (!noiseBuffer) {
+      const length = Math.floor(audioCtx.sampleRate * 0.08);
+      const buffer = audioCtx.createBuffer(1, length, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i += 1) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      noiseBuffer = buffer;
+    }
+    return audioCtx;
+  } catch {
+    return null;
+  }
+}
 
-    const now = audioCtx.currentTime;
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
+function playFilteredNoise(
+  ctx: AudioContext,
+  now: number,
+  options: { frequency: number; q: number; duration: number; gain: number; type?: BiquadFilterType },
+): void {
+  if (!noiseBuffer) return;
+  const source = ctx.createBufferSource();
+  source.buffer = noiseBuffer;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = options.type ?? 'bandpass';
+  filter.frequency.setValueAtTime(options.frequency, now);
+  filter.Q.setValueAtTime(options.q, now);
+
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.0001, now);
+  env.gain.linearRampToValueAtTime(options.gain, now + 0.003);
+  env.gain.exponentialRampToValueAtTime(0.0001, now + options.duration);
+
+  source.connect(filter);
+  filter.connect(env);
+  env.connect(ctx.destination);
+
+  source.start(now);
+  source.stop(now + options.duration + 0.01);
+}
+
+function playTone(
+  ctx: AudioContext,
+  now: number,
+  options: {
+    type: OscillatorType;
+    startFreq: number;
+    endFreq?: number;
+    duration: number;
+    gain: number;
+    delay?: number;
+  },
+): void {
+  const startAt = now + (options.delay ?? 0);
+  const osc = ctx.createOscillator();
+  const env = ctx.createGain();
+
+  osc.type = options.type;
+  osc.frequency.setValueAtTime(options.startFreq, startAt);
+  if (options.endFreq !== undefined) {
+    osc.frequency.exponentialRampToValueAtTime(options.endFreq, startAt + options.duration);
+  }
+
+  env.gain.setValueAtTime(0.0001, startAt);
+  env.gain.linearRampToValueAtTime(options.gain, startAt + 0.006);
+  env.gain.exponentialRampToValueAtTime(0.0001, startAt + options.duration);
+
+  osc.connect(env);
+  env.connect(ctx.destination);
+
+  osc.start(startAt);
+  osc.stop(startAt + options.duration + 0.015);
+}
+
+/**
+ * Plays crisp, warm, zero-asset synthesized UI and reaction sounds ONLY when
+ * `enabled` is true. AudioContext is never created while sound stays off.
+ */
+export function playReactionSound(kind: SoundEffectKind, enabled: boolean): void {
+  if (!enabled || typeof window === 'undefined') return;
+
+  const nowMs = Date.now();
+  // Prevent overlapping clicks/clipping on rapid double-taps.
+  if (kind !== 'confirm' && nowMs - lastPlayedAtMs < 35) return;
+  lastPlayedAtMs = nowMs;
+
+  const ctx = ensureAudioContext();
+  if (!ctx) return;
+
+  try {
+    const now = ctx.currentTime;
+    // Slight organic pitch variation so repeated taps feel natural.
+    const jitter = 0.97 + Math.random() * 0.06;
+
+    if (kind === 'click') {
+      playFilteredNoise(ctx, now, {
+        frequency: 2400 * jitter,
+        q: 1.6,
+        duration: 0.022,
+        gain: 0.045,
+      });
+      playTone(ctx, now, {
+        type: 'triangle',
+        startFreq: 360 * jitter,
+        endFreq: 170 * jitter,
+        duration: 0.048,
+        gain: 0.07,
+      });
+      return;
+    }
+
+    if (kind === 'tab') {
+      playFilteredNoise(ctx, now, {
+        frequency: 3100 * jitter,
+        q: 2.2,
+        duration: 0.018,
+        gain: 0.032,
+      });
+      playTone(ctx, now, {
+        type: 'sine',
+        startFreq: 520 * jitter,
+        endFreq: 690 * jitter,
+        duration: 0.055,
+        gain: 0.065,
+      });
+      return;
+    }
+
+    if (kind === 'toggle') {
+      playTone(ctx, now, {
+        type: 'triangle',
+        startFreq: 420 * jitter,
+        endFreq: 580 * jitter,
+        duration: 0.05,
+        gain: 0.065,
+      });
+      playTone(ctx, now, {
+        type: 'sine',
+        startFreq: 840 * jitter,
+        endFreq: 760 * jitter,
+        duration: 0.045,
+        gain: 0.035,
+        delay: 0.022,
+      });
+      return;
+    }
+
+    if (kind === 'link') {
+      playTone(ctx, now, {
+        type: 'sine',
+        startFreq: 700 * jitter,
+        endFreq: 860 * jitter,
+        duration: 0.042,
+        gain: 0.045,
+      });
+      return;
+    }
+
+    if (kind === 'confirm') {
+      playTone(ctx, now, {
+        type: 'triangle',
+        startFreq: 523.25, // C5
+        duration: 0.11,
+        gain: 0.085,
+      });
+      playTone(ctx, now, {
+        type: 'sine',
+        startFreq: 783.99, // G5
+        duration: 0.18,
+        gain: 0.075,
+        delay: 0.06,
+      });
+      return;
+    }
 
     if (kind === 'streak') {
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(523.25, now); // C5
-      osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.14); // G5
-      gain.gain.setValueAtTime(0.06, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + 0.23);
+      playTone(ctx, now, {
+        type: 'triangle',
+        startFreq: 523.25, // C5
+        duration: 0.12,
+        gain: 0.08,
+      });
+      playTone(ctx, now, {
+        type: 'triangle',
+        startFreq: 659.25, // E5
+        duration: 0.14,
+        gain: 0.08,
+        delay: 0.07,
+      });
+      playTone(ctx, now, {
+        type: 'sine',
+        startFreq: 1046.5, // C6
+        duration: 0.24,
+        gain: 0.065,
+        delay: 0.14,
+      });
       return;
     }
 
     if (kind === 'fix') {
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(660, now);
-      osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
-      gain.gain.setValueAtTime(0.05, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + 0.15);
+      playTone(ctx, now, {
+        type: 'triangle',
+        startFreq: 659.25, // E5
+        duration: 0.09,
+        gain: 0.075,
+      });
+      playTone(ctx, now, {
+        type: 'sine',
+        startFreq: 987.77, // B5
+        duration: 0.15,
+        gain: 0.06,
+        delay: 0.055,
+      });
       return;
     }
 
-    // stamp
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(190, now);
-    osc.frequency.exponentialRampToValueAtTime(95, now + 0.09);
-    gain.gain.setValueAtTime(0.04, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start(now);
-    osc.stop(now + 0.11);
+    // stamp — tactile rubber-stamp thump + soft paper slap
+    playFilteredNoise(ctx, now, {
+      frequency: 1100,
+      q: 0.9,
+      duration: 0.045,
+      gain: 0.075,
+      type: 'lowpass',
+    });
+    playTone(ctx, now, {
+      type: 'sine',
+      startFreq: 175,
+      endFreq: 58,
+      duration: 0.12,
+      gain: 0.11,
+    });
   } catch {
     // Ignore audio errors on restricted devices
   }

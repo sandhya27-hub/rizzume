@@ -39,6 +39,18 @@ export function isEmbeddedInAppBrowser(userAgent?: string): boolean {
   );
 }
 
+/**
+ * Returns true when running inside an iframe (such as the AI Studio preview pane),
+ * where full-page signInWithRedirect triggers Google 403 / X-Frame errors.
+ */
+export function isInIframe(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
 export async function authFetch(input: string, init: RequestInit = {}): Promise<Response> {
   await auth.authStateReady();
   const user: User | null = auth.currentUser;

@@ -40,29 +40,32 @@ export function TopBar({
 
         <nav aria-label="Primary navigation" className="flex items-center gap-1.5 sm:gap-3">
 
-          <a
-            href={isSignedIn ? '/account' : '/login'}
-            onClick={(e) => {
-              e.preventDefault();
-              onNavigate(isSignedIn ? '/account' : '/login');
-            }}
-            aria-label={isSignedIn ? t(COPY.nav.account, mode) : t(COPY.nav.signIn, mode)}
-            className={`inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border-2 border-ink px-2.5 py-2 text-xs font-bold shadow-[2px_2px_0px_#141414] transition-[transform,background-color] duration-150 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none sm:px-3 sm:text-sm ${
-              route === '/account'
-                ? 'bg-ink text-paper-surface'
-                : isSignedIn
-                  ? 'bg-lime text-ink hover:bg-paper-surface'
-                  : 'bg-paper-surface text-ink hover:bg-lime'
-            }`}
-          >
-            <User className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">
-              {isSignedIn ? userLabel || t(COPY.nav.account, mode) : t(COPY.nav.signIn, mode)}
-            </span>
-          </a>
+          {isSignedIn || route !== '/account' ? (
+            <a
+              href={isSignedIn ? '/account' : '/login'}
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(isSignedIn ? '/account' : '/login');
+              }}
+              aria-label={isSignedIn ? t(COPY.nav.account, mode) : t(COPY.nav.signIn, mode)}
+              className={`inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border-2 border-ink px-2.5 py-2 text-xs font-bold shadow-[2px_2px_0px_#141414] transition-[transform,background-color] duration-150 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none sm:px-3 sm:text-sm ${
+                route === '/account'
+                  ? 'bg-ink text-paper-surface'
+                  : isSignedIn
+                    ? 'bg-lime text-ink hover:bg-paper-surface'
+                    : 'bg-paper-surface text-ink hover:bg-lime'
+              }`}
+            >
+              <User className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">
+                {isSignedIn ? userLabel || t(COPY.nav.account, mode) : t(COPY.nav.signIn, mode)}
+              </span>
+            </a>
+          ) : null}
 
           <button
             type="button"
+            data-sound-toggle="true"
             onClick={onToggleSound}
             aria-pressed={soundEnabled}
             aria-label={soundEnabled ? t(COPY.nav.soundOn, mode) : t(COPY.nav.soundOff, mode)}

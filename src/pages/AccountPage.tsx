@@ -19,6 +19,7 @@ import { HandUnderline } from '../components/ui/HandUnderline';
 import { handleTablistKeyDown } from '../lib/keyboardNav';
 import {
   isEmbeddedInAppBrowser,
+  isInIframe,
   logOut,
   signInWithGoogle,
   signInWithGoogleRedirect,
@@ -76,6 +77,7 @@ export function AccountPage({
   const [authError, setAuthError] = useState<string | null>(null);
   const [showRedirectFallback, setShowRedirectFallback] = useState(false);
   const [inAppBrowser] = useState(() => isEmbeddedInAppBrowser());
+  const [insideIframe] = useState(() => isInIframe());
 
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -154,7 +156,7 @@ export function AccountPage({
       code === 'auth/popup-blocked' ||
       code === 'auth/cancelled-popup-request'
     ) {
-      return { message: t(COPY.account.errorAuthPopup, mode), offerRedirect: true };
+      return { message: t(COPY.account.errorAuthPopup, mode), offerRedirect: !insideIframe };
     }
     if (code === 'auth/unauthorized-domain') {
       const host = window.location.hostname || 'this domain';
@@ -166,7 +168,7 @@ export function AccountPage({
     if (code === 'auth/network-request-failed') {
       return {
         message: `${t(COPY.account.errorAuthNetwork, mode)} (${code})`,
-        offerRedirect: true,
+        offerRedirect: !insideIframe,
       };
     }
     if (code === 'auth/account-exists-with-different-credential') {
@@ -176,7 +178,7 @@ export function AccountPage({
       message: code
         ? `${t(COPY.account.errorGeneric, mode)} (${code})`
         : t(COPY.account.errorGeneric, mode),
-      offerRedirect: code === 'auth/internal-error' || code === 'auth/redirect-failed',
+      offerRedirect: !insideIframe && (code === 'auth/internal-error' || code === 'auth/redirect-failed'),
     };
   };
 
@@ -215,7 +217,7 @@ export function AccountPage({
     } catch (err) {
       const code =
         err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
-      if (code === 'auth/popup-blocked') {
+      if (code === 'auth/popup-blocked' && !insideIframe) {
         try {
           setAuthBusyMode('redirect');
           await signInWithGoogleRedirect();
@@ -296,7 +298,15 @@ export function AccountPage({
   }
 
   return (
-    <main id="main-content" tabIndex={-1} className="mx-auto max-w-5xl px-4 pt-6 pb-20 sm:px-6 sm:pt-10">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className={`mx-auto max-w-5xl px-4 sm:px-6 ${
+        !authUser
+          ? 'flex min-h-[calc(100svh-7.5rem)] flex-col justify-center py-5 sm:py-8 lg:py-12'
+          : 'pt-6 pb-20 sm:pt-10'
+      }`}
+    >
       {authUser ? (
         <button
           type="button"
@@ -309,10 +319,10 @@ export function AccountPage({
       ) : null}
 
       {!authUser ? (
-        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
-          {/* Editorial copy column */}
-          <div className="lg:col-span-5">
-            <h1 className="text-balance font-display text-3xl leading-[1.02] text-ink sm:text-4xl">
+        <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-12 lg:items-center lg:gap-10">
+          {/* Editorial heading — always first; desktop also shows benefits directly underneath */}
+          <div className="space-y-2.5 sm:space-y-3 lg:col-span-5 lg:space-y-5">
+            <h1 className="text-balance font-display text-[1.7rem] leading-[1.06] text-ink sm:text-4xl">
               <HandUnderline accent={tab === 'signup' ? 'lime' : 'cobalt'} thickness={6}>
                 {tab === 'signup'
                   ? t(COPY.account.signupTitle, mode)
@@ -320,13 +330,14 @@ export function AccountPage({
               </HandUnderline>
             </h1>
 
-            <p className="mt-4 text-base leading-relaxed text-ink">
+            <p className="text-sm leading-relaxed text-ink sm:text-base">
               {tab === 'signup'
                 ? t(COPY.account.signupSubtitle, mode)
                 : t(COPY.account.loginSubtitle, mode)}
             </p>
 
-            <div className="mt-6 border-[3px] border-ink bg-paper-surface p-4 shadow-[4px_4px_0px_#141414]">
+            {/* Desktop benefits card (hidden on mobile so auth card stays immediately under headline) */}
+            <div className="hidden border-[3px] border-ink bg-paper-surface p-4 shadow-[4px_4px_0px_#141414] lg:block">
               <p className="font-mono text-xs font-bold uppercase tracking-wider text-ink-muted">
                 {t(COPY.account.benefitsTitle, mode)}
               </p>
@@ -353,7 +364,7 @@ export function AccountPage({
 
           {/* Auth card */}
           <div className="lg:col-span-7">
-            <Card tone="paper" tape="top-left" shadow="lg" className="space-y-6">
+            <Card tone="paper" tape="top-left" shadow="lg" className="space-y-4 p-4 sm:space-y-5 sm:p-6">
               <div
                 role="tablist"
                 aria-label="Account mode"
@@ -373,7 +384,7 @@ export function AccountPage({
                     setAuthError(null);
                     setTab('login');
                   }}
-                  className={`min-h-[48px] cursor-pointer whitespace-nowrap border-[3px] border-ink px-3 text-sm font-bold transition-colors ${
+                  className={`min-h-[44px] cursor-pointer whitespace-nowrap border-[3px] border-ink px-3 text-sm font-bold transition-colors sm:min-h-[48px] ${
                     tab === 'login'
                       ? 'bg-ink text-paper-surface shadow-[2px_2px_0px_#1F4BFF]'
                       : 'bg-paper text-ink hover:bg-lime'
@@ -389,7 +400,7 @@ export function AccountPage({
                     setAuthError(null);
                     setTab('signup');
                   }}
-                  className={`min-h-[48px] cursor-pointer whitespace-nowrap border-[3px] border-ink px-3 text-sm font-bold transition-colors ${
+                  className={`min-h-[44px] cursor-pointer whitespace-nowrap border-[3px] border-ink px-3 text-sm font-bold transition-colors sm:min-h-[48px] ${
                     tab === 'signup'
                       ? 'bg-ink text-paper-surface shadow-[2px_2px_0px_#C8F135]'
                       : 'bg-paper text-ink hover:bg-lime'
@@ -399,7 +410,7 @@ export function AccountPage({
                 </button>
               </div>
 
-              <div className="space-y-4">
+              <div className="space-y-3 sm:space-y-3.5">
                 <Button
                   variant="primary"
                   size="lg"
@@ -418,16 +429,18 @@ export function AccountPage({
                       : t(COPY.account.googleLoginBtn, mode)}
                 </Button>
 
-                <button
-                  type="button"
-                  disabled={authBusy}
-                  onClick={() => void handleGoogleRedirectAuth()}
-                  className="min-h-[44px] cursor-pointer text-left text-sm font-bold text-ink underline decoration-2 underline-offset-4 hover:text-cobalt disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {t(COPY.account.redirectSignInLink, mode)}
-                </button>
+                {!insideIframe ? (
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={() => void handleGoogleRedirectAuth()}
+                    className="inline-flex min-h-[40px] cursor-pointer items-center text-left text-xs font-bold text-ink underline decoration-2 underline-offset-4 hover:text-cobalt disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+                  >
+                    {t(COPY.account.redirectSignInLink, mode)}
+                  </button>
+                ) : null}
 
-                <p className="text-sm leading-relaxed text-ink-muted">
+                <p className="text-xs leading-relaxed text-ink-muted sm:text-sm">
                   {t(COPY.account.noPasswordNote, mode)}
                 </p>
 
@@ -462,7 +475,7 @@ export function AccountPage({
                 ) : null}
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t-2 border-dashed border-ink/30 pt-4 text-xs text-ink-muted">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t-2 border-dashed border-ink/30 pt-3 text-xs text-ink-muted">
                 <span>{t(COPY.consent.readLinksPrefix, mode)}</span>
                 <a
                   href="/privacy"
@@ -490,6 +503,31 @@ export function AccountPage({
                 </a>
               </div>
             </Card>
+          </div>
+
+          {/* Mobile compact benefits card below the auth card so viewport feels balanced */}
+          <div className="border-[3px] border-ink bg-paper-surface p-3.5 shadow-[3px_3px_0px_#141414] lg:hidden">
+            <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+              {t(COPY.account.benefitsTitle, mode)}
+            </p>
+            <ul className="mt-2.5 grid grid-cols-1 gap-2 text-xs font-medium text-ink sm:grid-cols-2 sm:text-sm">
+              <li className="flex items-start gap-2">
+                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cobalt" aria-hidden="true" />
+                <span>{t(COPY.account.benefit1, mode)}</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cobalt" aria-hidden="true" />
+                <span>{t(COPY.account.benefit2, mode)}</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cobalt" aria-hidden="true" />
+                <span>{t(COPY.account.benefit3, mode)}</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink" aria-hidden="true" />
+                <span className="font-bold">{t(COPY.account.benefit4, mode)}</span>
+              </li>
+            </ul>
           </div>
         </div>
       ) : (
