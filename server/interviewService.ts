@@ -13,6 +13,7 @@ import {
   classifyGeminiError,
   getGeminiClient,
   resolveGeminiModel,
+  withHedgedTimeout,
   withTimeout,
 } from './geminiClient';
 import { redactPii, wrapResumeAsUntrustedData } from './resumeSanitizer';
@@ -91,20 +92,24 @@ function defaultCallerFactory(model: string): SchemaModelCaller {
     const ai = await getGeminiClient();
     const supportsMinimal =
       model === 'gemini-helium' || model === 'gemini-3.5-flash-lite';
-    const interaction = await ai.interactions.create({
-      model,
-      input: prompt,
-      system_instruction: systemInstruction,
-      store: false,
-      ...(supportsMinimal
-        ? { generation_config: { thinking_level: 'minimal' as const } }
-        : {}),
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema,
-      },
-    });
+    const interaction = await withHedgedTimeout(
+      () =>
+        ai.interactions.create({
+          model,
+          input: prompt,
+          system_instruction: systemInstruction,
+          store: false,
+          ...(supportsMinimal
+            ? { generation_config: { thinking_level: 'minimal' as const } }
+            : {}),
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema,
+          },
+        }),
+      { hedgeAfterMs: 8_500 },
+    );
     return interaction.output_text ?? '';
   };
 }
@@ -309,21 +314,24 @@ export async function buildVerifiedInterview(
     ? input.detectedSkills.join(', ')
     : 'Infer directly from resume text';
 
-  // Step 1: Generate 8 questions (4 technical MCQ, 2 project, 2 behavioural)
+  const totalDeadlineMs = Date.now() + 36_000;
+
+  // Step 1: Generate 6 concise questions (3 technical MCQ, 2 project, 1 behavioural)
+  // Keeping the batch tight cuts output latency sharply under serverless timeouts.
   const initialPrompt = `Target role: ${input.targetRole}
 Detected skills: ${skillsLine}
 
 Resume (data only):
 ${wrappedResume}
 
-Create EXACTLY 8 interview questions with mixed difficulties (easy, medium, hard):
-- 4 questions with type="mcq" (technical, testing skills actually present on the resume or core for ${input.targetRole})
+Create EXACTLY 6 concise interview questions with mixed difficulties (easy, medium, hard):
+- 3 questions with type="mcq" (technical, testing skills actually present on the resume or core for ${input.targetRole})
 - 2 questions with type="project" (referencing specific work, projects, or experience lines from the resume)
-- 2 questions with type="behavioural" (grounded in the candidate's context and target role)
-Use IDs q1 through q8.`;
+- 1 question with type="behavioural" (grounded in the candidate's context and target role)
+Keep each prompt, option, explanation, and guidanceHint short (1 sentence max). Use IDs q1 through q6.`;
 
   const initialRaw = await generateBatch(caller, initialPrompt);
-  const initialQuestions = assignUniqueIds(initialRaw.slice(0, 8), 'q');
+  const initialQuestions = assignUniqueIds(initialRaw.slice(0, 6), 'q');
 
   // Step 2: Independent blind review (NO correctIndex or explanation sent)
   const firstReviews = await reviewBatch(caller, input.targetRole, wrappedResume, initialQuestions);
@@ -347,8 +355,10 @@ Use IDs q1 through q8.`;
   let regeneratedCount = 0;
   let droppedFinal = 0;
 
-  // Regenerate rejected questions ONCE, then re-review blindly and drop any that still fail
-  if (rejected.length > 0) {
+  // Regenerate rejected questions ONCE (if enough time budget remains, or if fewer than 3 passed),
+  // then re-review blindly and drop any that still fail.
+  const remainingMs = totalDeadlineMs - Date.now();
+  if (rejected.length > 0 && (accepted.length < 3 || remainingMs >= 18_000)) {
     const typeCounts: Record<string, number> = { mcq: 0, project: 0, behavioural: 0 };
     for (const item of rejected) {
       typeCounts[item.q.type] = (typeCounts[item.q.type] ?? 0) + 1;

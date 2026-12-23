@@ -13,6 +13,7 @@ import {
   type SchemaModelCaller,
 } from './interviewService';
 import type { GeneratedQuestion } from './interviewSchema';
+import { withHedgedTimeout } from './geminiClient';
 
 test('encryptAnswerToken round-trips and rejects tampering or expiry', () => {
   const token = encryptAnswerToken('Product Analyst', {
@@ -345,4 +346,36 @@ test('buildVerifiedInterview and gradeTypedAnswer map Gemini quota and timeout e
       err.code === 'UPSTREAM_TIMEOUT' &&
       err.status === 504,
   );
+});
+
+test('withHedgedTimeout recovers from a stalled first call and does not retry 429 errors', async () => {
+  let hedgeCalls = 0;
+  const hedged = await withHedgedTimeout(
+    () => {
+      hedgeCalls += 1;
+      if (hedgeCalls === 1) {
+        return new Promise<string>(() => {
+          // Simulates a stalled upstream request
+        });
+      }
+      return Promise.resolve('fast-second');
+    },
+    { hedgeAfterMs: 40, timeoutMs: 2_500 },
+  );
+  assert.equal(hedged, 'fast-second');
+  assert.equal(hedgeCalls, 2);
+
+  let quotaCalls = 0;
+  await assert.rejects(
+    () =>
+      withHedgedTimeout(
+        () => {
+          quotaCalls += 1;
+          return Promise.reject(new Error('429 RESOURCE_EXHAUSTED'));
+        },
+        { hedgeAfterMs: 40, timeoutMs: 2_500 },
+      ),
+    /429 RESOURCE_EXHAUSTED/,
+  );
+  assert.equal(quotaCalls, 1);
 });

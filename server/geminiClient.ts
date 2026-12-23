@@ -45,6 +45,113 @@ export async function withTimeout<T>(
   }
 }
 
+export function isRetryableGeminiError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err ?? '');
+  const lower = message.toLowerCase();
+  if (
+    message === 'GEMINI_API_KEY_MISSING' ||
+    message.includes('400') ||
+    message.includes('403') ||
+    message.includes('404') ||
+    message.includes('429') ||
+    message.includes('API_KEY_INVALID') ||
+    message.includes('NOT_FOUND') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('quota') ||
+    lower.includes('rate limit')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Runs a single Gemini call immediately, and only fires a second parallel
+ * hedged attempt if the first call is still stalled past `hedgeAfterMs`
+ * (or fails with a transient error). Fast calls (the common case) make
+ * strictly 1 API call.
+ */
+export function withHedgedTimeout<T>(
+  operation: () => Promise<T>,
+  options?: {
+    timeoutMs?: number;
+    hedgeAfterMs?: number;
+  },
+): Promise<T> {
+  const timeoutMs = options?.timeoutMs ?? resolveGeminiTimeoutMs();
+  const hedgeAfterMs = Math.min(options?.hedgeAfterMs ?? 9_000, Math.max(1_000, timeoutMs - 2_000));
+
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    let started = 0;
+    let failed = 0;
+    let hedgeFired = false;
+    let lastError: unknown;
+    let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
+    let hedgeTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const cleanup = () => {
+      if (timeoutTimer) clearTimeout(timeoutTimer);
+      if (hedgeTimer) clearTimeout(hedgeTimer);
+    };
+
+    const finishResolve = (value: T) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(value);
+    };
+
+    const finishReject = (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+
+    const launch = () => {
+      if (settled) return;
+      started += 1;
+      let p: Promise<T>;
+      try {
+        p = operation();
+      } catch (err) {
+        p = Promise.reject(err);
+      }
+      p.then(finishResolve, (err: unknown) => {
+        if (settled) return;
+        failed += 1;
+        lastError = err;
+        if (!isRetryableGeminiError(err)) {
+          finishReject(err);
+          return;
+        }
+        if (!hedgeFired) {
+          hedgeFired = true;
+          if (hedgeTimer) clearTimeout(hedgeTimer);
+          launch();
+          return;
+        }
+        if (failed >= started) {
+          finishReject(lastError);
+        }
+      });
+    };
+
+    timeoutTimer = setTimeout(() => {
+      finishReject(new Error('GEMINI_TIMEOUT'));
+    }, timeoutMs);
+
+    hedgeTimer = setTimeout(() => {
+      if (settled || hedgeFired) return;
+      hedgeFired = true;
+      launch();
+    }, hedgeAfterMs);
+
+    launch();
+  });
+}
+
 export interface ClassifiedGeminiError {
   code: string;
   status: number;

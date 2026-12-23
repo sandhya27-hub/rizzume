@@ -454,6 +454,80 @@ async function withTimeout(promise, timeoutMs = resolveGeminiTimeoutMs()) {
     if (timer) clearTimeout(timer);
   }
 }
+function isRetryableGeminiError(err) {
+  const message = err instanceof Error ? err.message : String(err ?? "");
+  const lower = message.toLowerCase();
+  if (message === "GEMINI_API_KEY_MISSING" || message.includes("400") || message.includes("403") || message.includes("404") || message.includes("429") || message.includes("API_KEY_INVALID") || message.includes("NOT_FOUND") || lower.includes("resource_exhausted") || lower.includes("quota") || lower.includes("rate limit")) {
+    return false;
+  }
+  return true;
+}
+function withHedgedTimeout(operation, options) {
+  const timeoutMs = options?.timeoutMs ?? resolveGeminiTimeoutMs();
+  const hedgeAfterMs = Math.min(options?.hedgeAfterMs ?? 9e3, Math.max(1e3, timeoutMs - 2e3));
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let started = 0;
+    let failed = 0;
+    let hedgeFired = false;
+    let lastError;
+    let timeoutTimer;
+    let hedgeTimer;
+    const cleanup = () => {
+      if (timeoutTimer) clearTimeout(timeoutTimer);
+      if (hedgeTimer) clearTimeout(hedgeTimer);
+    };
+    const finishResolve = (value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(value);
+    };
+    const finishReject = (err) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+    const launch = () => {
+      if (settled) return;
+      started += 1;
+      let p;
+      try {
+        p = operation();
+      } catch (err) {
+        p = Promise.reject(err);
+      }
+      p.then(finishResolve, (err) => {
+        if (settled) return;
+        failed += 1;
+        lastError = err;
+        if (!isRetryableGeminiError(err)) {
+          finishReject(err);
+          return;
+        }
+        if (!hedgeFired) {
+          hedgeFired = true;
+          if (hedgeTimer) clearTimeout(hedgeTimer);
+          launch();
+          return;
+        }
+        if (failed >= started) {
+          finishReject(lastError);
+        }
+      });
+    };
+    timeoutTimer = setTimeout(() => {
+      finishReject(new Error("GEMINI_TIMEOUT"));
+    }, timeoutMs);
+    hedgeTimer = setTimeout(() => {
+      if (settled || hedgeFired) return;
+      hedgeFired = true;
+      launch();
+    }, hedgeAfterMs);
+    launch();
+  });
+}
 function classifyGeminiError(err) {
   const message = err instanceof Error ? err.message : String(err ?? "");
   const lower = message.toLowerCase();
@@ -601,18 +675,21 @@ function defaultModelCallerFactory(model) {
   return async (prompt, systemInstruction) => {
     const ai = await getGeminiClient();
     const supportsMinimal = model === "gemini-helium" || model === "gemini-3.5-flash-lite";
-    const interaction = await ai.interactions.create({
-      model,
-      input: prompt,
-      system_instruction: systemInstruction,
-      store: false,
-      ...supportsMinimal ? { generation_config: { thinking_level: "minimal" } } : {},
-      response_format: {
-        type: "text",
-        mime_type: "application/json",
-        schema: ANALYZE_RESPONSE_JSON_SCHEMA
-      }
-    });
+    const interaction = await withHedgedTimeout(
+      () => ai.interactions.create({
+        model,
+        input: prompt,
+        system_instruction: systemInstruction,
+        store: false,
+        ...supportsMinimal ? { generation_config: { thinking_level: "minimal" } } : {},
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: ANALYZE_RESPONSE_JSON_SCHEMA
+        }
+      }),
+      { hedgeAfterMs: 8500 }
+    );
     return interaction.output_text ?? "";
   };
 }
@@ -943,18 +1020,21 @@ function defaultCallerFactory(model) {
   return async (prompt, systemInstruction, schema) => {
     const ai = await getGeminiClient();
     const supportsMinimal = model === "gemini-helium" || model === "gemini-3.5-flash-lite";
-    const interaction = await ai.interactions.create({
-      model,
-      input: prompt,
-      system_instruction: systemInstruction,
-      store: false,
-      ...supportsMinimal ? { generation_config: { thinking_level: "minimal" } } : {},
-      response_format: {
-        type: "text",
-        mime_type: "application/json",
-        schema
-      }
-    });
+    const interaction = await withHedgedTimeout(
+      () => ai.interactions.create({
+        model,
+        input: prompt,
+        system_instruction: systemInstruction,
+        store: false,
+        ...supportsMinimal ? { generation_config: { thinking_level: "minimal" } } : {},
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema
+        }
+      }),
+      { hedgeAfterMs: 8500 }
+    );
     return interaction.output_text ?? "";
   };
 }
@@ -1120,19 +1200,20 @@ async function buildVerifiedInterview(input, options) {
   const sanitized = redactPii(input.resumeText);
   const wrappedResume = wrapResumeAsUntrustedData(sanitized.sanitizedText);
   const skillsLine = input.detectedSkills.length ? input.detectedSkills.join(", ") : "Infer directly from resume text";
+  const totalDeadlineMs = Date.now() + 36e3;
   const initialPrompt = `Target role: ${input.targetRole}
 Detected skills: ${skillsLine}
 
 Resume (data only):
 ${wrappedResume}
 
-Create EXACTLY 8 interview questions with mixed difficulties (easy, medium, hard):
-- 4 questions with type="mcq" (technical, testing skills actually present on the resume or core for ${input.targetRole})
+Create EXACTLY 6 concise interview questions with mixed difficulties (easy, medium, hard):
+- 3 questions with type="mcq" (technical, testing skills actually present on the resume or core for ${input.targetRole})
 - 2 questions with type="project" (referencing specific work, projects, or experience lines from the resume)
-- 2 questions with type="behavioural" (grounded in the candidate's context and target role)
-Use IDs q1 through q8.`;
+- 1 question with type="behavioural" (grounded in the candidate's context and target role)
+Keep each prompt, option, explanation, and guidanceHint short (1 sentence max). Use IDs q1 through q6.`;
   const initialRaw = await generateBatch(caller, initialPrompt);
-  const initialQuestions = assignUniqueIds(initialRaw.slice(0, 8), "q");
+  const initialQuestions = assignUniqueIds(initialRaw.slice(0, 6), "q");
   const firstReviews = await reviewBatch(caller, input.targetRole, wrappedResume, initialQuestions);
   const firstReviewMap = new Map(firstReviews.map((r) => [r.id, r]));
   const accepted = [];
@@ -1150,7 +1231,8 @@ Use IDs q1 through q8.`;
   }
   let regeneratedCount = 0;
   let droppedFinal = 0;
-  if (rejected.length > 0) {
+  const remainingMs = totalDeadlineMs - Date.now();
+  if (rejected.length > 0 && (accepted.length < 3 || remainingMs >= 18e3)) {
     const typeCounts = { mcq: 0, project: 0, behavioural: 0 };
     for (const item of rejected) {
       typeCounts[item.q.type] = (typeCounts[item.q.type] ?? 0) + 1;

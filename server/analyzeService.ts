@@ -7,6 +7,7 @@ import {
   classifyGeminiError,
   getGeminiClient,
   resolveGeminiModel,
+  withHedgedTimeout,
   withTimeout,
 } from './geminiClient';
 import { redactPii, wrapResumeAsUntrustedData } from './resumeSanitizer';
@@ -103,20 +104,24 @@ function defaultModelCallerFactory(model: string): ModelCaller {
     const ai = await getGeminiClient();
     const supportsMinimal =
       model === 'gemini-helium' || model === 'gemini-3.5-flash-lite';
-    const interaction = await ai.interactions.create({
-      model,
-      input: prompt,
-      system_instruction: systemInstruction,
-      store: false,
-      ...(supportsMinimal
-        ? { generation_config: { thinking_level: 'minimal' as const } }
-        : {}),
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: ANALYZE_RESPONSE_JSON_SCHEMA as unknown as Record<string, unknown>,
-      },
-    });
+    const interaction = await withHedgedTimeout(
+      () =>
+        ai.interactions.create({
+          model,
+          input: prompt,
+          system_instruction: systemInstruction,
+          store: false,
+          ...(supportsMinimal
+            ? { generation_config: { thinking_level: 'minimal' as const } }
+            : {}),
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: ANALYZE_RESPONSE_JSON_SCHEMA as unknown as Record<string, unknown>,
+          },
+        }),
+      { hedgeAfterMs: 8_500 },
+    );
     return interaction.output_text ?? '';
   };
 }
