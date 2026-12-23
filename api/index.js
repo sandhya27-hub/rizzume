@@ -1634,31 +1634,299 @@ function createRateLimitMiddleware(options) {
   };
 }
 
-// server/app.ts
-function createRequireAuthLazy(loadAccountModule) {
-  return async (req, res, next) => {
-    if (!loadAccountModule) {
-      setNoStore(res);
+// src/lib/verifyFirebaseToken.ts
+import crypto3 from "node:crypto";
+
+// firebase-applet-config.json
+var firebase_applet_config_default = {
+  projectId: "eng-feat-001dl",
+  appId: "1:875795983511:web:564500aed0a7cefe388dd2",
+  apiKey: "AIzaSyCG2DmNmL9JQsDahVM9IcDyuSoUFZBm4ac",
+  authDomain: "eng-feat-001dl.firebaseapp.com",
+  storageBucket: "eng-feat-001dl.firebasestorage.app",
+  messagingSenderId: "875795983511",
+  measurementId: "",
+  oAuthClientId: "875795983511-gb907r9vs402cghdb8vf42sfdk3s6gdc.apps.googleusercontent.com",
+  recaptchaSiteKey: ""
+};
+
+// src/lib/verifyFirebaseToken.ts
+var FIREBASE_CERT_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
+var DEFAULT_CACHE_TTL_MS = 60 * 60 * 1e3;
+var MIN_CACHE_TTL_MS = 60 * 1e3;
+var MAX_CACHE_TTL_MS = 6 * 60 * 60 * 1e3;
+var FORCE_REFRESH_COOLDOWN_MS = 60 * 1e3;
+var CLOCK_SKEW_SECONDS = 60;
+var CERT_FETCH_TIMEOUT_MS = 5e3;
+var FirebaseTokenError = class extends Error {
+  constructor(code, message, cause) {
+    super(message, cause !== void 0 ? { cause } : void 0);
+    this.name = "FirebaseTokenError";
+    this.code = code;
+    this.status = code === "AUTH_UNAVAILABLE" ? 503 : 401;
+  }
+};
+var sharedCache = null;
+var inflightFetch = null;
+function getDefaultProjectId() {
+  const fromEnv = process.env["FIREBASE_PROJECT_ID"]?.trim();
+  return fromEnv || firebase_applet_config_default.projectId;
+}
+function parseMaxAgeMs(cacheControlHeader) {
+  if (!cacheControlHeader) return DEFAULT_CACHE_TTL_MS;
+  const match = /max-age=(\d+)/i.exec(cacheControlHeader);
+  if (!match) return DEFAULT_CACHE_TTL_MS;
+  const seconds = Number.parseInt(match[1], 10);
+  if (!Number.isFinite(seconds) || seconds <= 0) return DEFAULT_CACHE_TTL_MS;
+  return Math.max(MIN_CACHE_TTL_MS, Math.min(MAX_CACHE_TTL_MS, seconds * 1e3));
+}
+function isPlainObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function decodeBase64UrlJson(segment) {
+  if (!segment || !/^[A-Za-z0-9_-]+$/.test(segment)) {
+    throw new FirebaseTokenError("INVALID_TOKEN", "Malformed sign-in token.");
+  }
+  let raw;
+  try {
+    raw = Buffer.from(segment, "base64url").toString("utf8");
+  } catch (err) {
+    throw new FirebaseTokenError("INVALID_TOKEN", "Malformed sign-in token.", err);
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new FirebaseTokenError("INVALID_TOKEN", "Malformed sign-in token.", err);
+  }
+  if (!isPlainObject(parsed)) {
+    throw new FirebaseTokenError("INVALID_TOKEN", "Malformed sign-in token.");
+  }
+  return parsed;
+}
+async function fetchPublicCerts(certUrl, fetchImpl, nowMs) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), CERT_FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetchImpl(certUrl, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      throw new Error(`Certificate endpoint returned HTTP ${response.status}`);
+    }
+    const body = await response.json();
+    if (!isPlainObject(body)) {
+      throw new Error("Certificate endpoint returned unexpected payload");
+    }
+    const certs = {};
+    for (const [kid, pem] of Object.entries(body)) {
+      if (kid && typeof pem === "string" && pem.includes("BEGIN CERTIFICATE")) {
+        certs[kid] = pem;
+      }
+    }
+    if (Object.keys(certs).length === 0) {
+      throw new Error("Certificate endpoint returned zero valid certificates");
+    }
+    const fetchedAt = nowMs();
+    const ttlMs = parseMaxAgeMs(response.headers.get("cache-control"));
+    return {
+      certs,
+      lastFetchedMs: fetchedAt,
+      expiresAtMs: fetchedAt + ttlMs
+    };
+  } catch (err) {
+    throw new FirebaseTokenError(
+      "AUTH_UNAVAILABLE",
+      "Sign-in verification is temporarily unavailable. Please try again in a moment.",
+      err
+    );
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+async function getCertsForKid(kid, options) {
+  const currentNow = options.nowMs();
+  const existing = options.useSharedCache ? sharedCache : options.localCache;
+  const isFresh = existing !== null && currentNow < existing.expiresAtMs;
+  const hasKid = existing !== null && typeof existing.certs[kid] === "string";
+  const withinCooldown = existing !== null && currentNow - existing.lastFetchedMs < FORCE_REFRESH_COOLDOWN_MS;
+  if (existing && isFresh && (hasKid || withinCooldown)) {
+    return { certs: existing.certs, cache: existing };
+  }
+  if (options.useSharedCache) {
+    if (!inflightFetch) {
+      inflightFetch = fetchPublicCerts(options.certUrl, options.fetchImpl, options.nowMs).then((next) => {
+        sharedCache = next;
+        return next;
+      }).finally(() => {
+        inflightFetch = null;
+      });
+    }
+    try {
+      const next = await inflightFetch;
+      return { certs: next.certs, cache: next };
+    } catch (err) {
+      if (existing && currentNow < existing.expiresAtMs) {
+        return { certs: existing.certs, cache: existing };
+      }
+      throw err;
+    }
+  }
+  try {
+    const next = await fetchPublicCerts(options.certUrl, options.fetchImpl, options.nowMs);
+    return { certs: next.certs, cache: next };
+  } catch (err) {
+    if (existing && currentNow < existing.expiresAtMs) {
+      return { certs: existing.certs, cache: existing };
+    }
+    throw err;
+  }
+}
+async function verifyFirebaseIdToken(token, options = {}) {
+  if (typeof token !== "string" || !token.trim()) {
+    throw new FirebaseTokenError("INVALID_TOKEN", "Your sign-in session expired. Please sign in again.");
+  }
+  const trimmed = token.trim();
+  const parts = trimmed.split(".");
+  if (parts.length !== 3) {
+    throw new FirebaseTokenError("INVALID_TOKEN", "Malformed sign-in token.");
+  }
+  const [headerSeg, payloadSeg, sigSeg] = parts;
+  if (!headerSeg || !payloadSeg || !sigSeg || !/^[A-Za-z0-9_-]+$/.test(sigSeg)) {
+    throw new FirebaseTokenError("INVALID_TOKEN", "Malformed sign-in token.");
+  }
+  const header = decodeBase64UrlJson(headerSeg);
+  if (header["alg"] !== "RS256") {
+    throw new FirebaseTokenError("INVALID_TOKEN", "Unsupported sign-in token algorithm.");
+  }
+  const kid = header["kid"];
+  if (typeof kid !== "string" || kid.length === 0 || kid.length > 200) {
+    throw new FirebaseTokenError("INVALID_TOKEN", "Missing sign-in token key identifier.");
+  }
+  const projectId = (options.projectId ?? getDefaultProjectId()).trim();
+  if (!projectId) {
+    throw new FirebaseTokenError(
+      "AUTH_UNAVAILABLE",
+      "Sign-in verification is temporarily unavailable. Please try again in a moment."
+    );
+  }
+  const useSharedCache = options.cache === void 0 && options.fetchImpl === void 0 && options.certUrl === void 0;
+  const { certs } = await getCertsForKid(kid, {
+    certUrl: options.certUrl ?? FIREBASE_CERT_URL,
+    fetchImpl: options.fetchImpl ?? fetch,
+    nowMs: options.nowMs ?? Date.now,
+    useSharedCache,
+    localCache: options.cache ?? null
+  });
+  const certPem = certs[kid];
+  if (!certPem) {
+    throw new FirebaseTokenError("INVALID_TOKEN", "Sign-in token key could not be verified.");
+  }
+  const signature = Buffer.from(sigSeg, "base64url");
+  const verifier = crypto3.createVerify("RSA-SHA256");
+  verifier.update(`${headerSeg}.${payloadSeg}`);
+  verifier.end();
+  let signatureValid = false;
+  try {
+    signatureValid = verifier.verify(certPem, signature);
+  } catch {
+    signatureValid = false;
+  }
+  if (!signatureValid) {
+    throw new FirebaseTokenError("INVALID_TOKEN", "Invalid sign-in token signature.");
+  }
+  const payload = decodeBase64UrlJson(payloadSeg);
+  const nowSec = Math.floor((options.nowMs ?? Date.now)() / 1e3);
+  const expectedIssuer = `https://securetoken.google.com/${projectId}`;
+  if (payload["aud"] !== projectId || payload["iss"] !== expectedIssuer) {
+    throw new FirebaseTokenError("INVALID_TOKEN", "Sign-in token is not valid for this app.");
+  }
+  const sub = payload["sub"];
+  if (typeof sub !== "string" || sub.length === 0 || sub.length > 128) {
+    throw new FirebaseTokenError("INVALID_TOKEN", "Sign-in token is missing a valid user ID.");
+  }
+  const exp = payload["exp"];
+  if (typeof exp !== "number" || !Number.isFinite(exp) || exp <= nowSec) {
+    throw new FirebaseTokenError("INVALID_TOKEN", "Your sign-in session expired. Please sign in again.");
+  }
+  const iat = payload["iat"];
+  if (typeof iat !== "number" || !Number.isFinite(iat) || iat > nowSec + CLOCK_SKEW_SECONDS) {
+    throw new FirebaseTokenError("INVALID_TOKEN", "Invalid sign-in token issue time.");
+  }
+  const authTime = payload["auth_time"];
+  if (authTime !== void 0 && (typeof authTime !== "number" || !Number.isFinite(authTime) || authTime > nowSec + CLOCK_SKEW_SECONDS)) {
+    throw new FirebaseTokenError("INVALID_TOKEN", "Invalid sign-in token auth time.");
+  }
+  return {
+    ...payload,
+    uid: sub,
+    sub,
+    aud: projectId,
+    iss: expectedIssuer,
+    iat,
+    exp,
+    email: typeof payload["email"] === "string" ? payload["email"] : void 0,
+    email_verified: typeof payload["email_verified"] === "boolean" ? payload["email_verified"] : void 0,
+    name: typeof payload["name"] === "string" ? payload["name"] : void 0,
+    picture: typeof payload["picture"] === "string" ? payload["picture"] : void 0,
+    auth_time: typeof authTime === "number" ? authTime : void 0
+  };
+}
+
+// src/middleware/auth.ts
+var requireAuth = async (req, res, next) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    res.status(401).json({
+      code: "UNAUTHORIZED",
+      message: "Please sign in to access your account."
+    });
+    return;
+  }
+  const token = authHeader.slice("Bearer ".length).trim();
+  if (!token) {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    res.status(401).json({
+      code: "UNAUTHORIZED",
+      message: "Please sign in to access your account."
+    });
+    return;
+  }
+  try {
+    req.user = await verifyFirebaseIdToken(token);
+    next();
+  } catch (error) {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    if (error instanceof FirebaseTokenError && error.code === "AUTH_UNAVAILABLE") {
+      console.warn(
+        JSON.stringify({
+          event: "firebase_cert_fetch_failed",
+          errorName: error.cause instanceof Error ? error.cause.name : "UnknownError"
+        })
+      );
       res.status(503).json({
         code: "AUTH_UNAVAILABLE",
         message: "Sign-in verification is temporarily unavailable. Please try again in a moment."
       });
       return;
     }
-    try {
-      const { requireAuth } = await loadAccountModule();
-      await requireAuth(req, res, next);
-    } catch (err) {
-      const errName = err instanceof Error ? err.name : "UnknownError";
-      console.warn(JSON.stringify({ event: "auth_middleware_load_failed", errName }));
-      setNoStore(res);
-      res.status(503).json({
-        code: "AUTH_UNAVAILABLE",
-        message: "Sign-in verification is temporarily unavailable. Please try again in a moment."
-      });
-    }
-  };
-}
+    console.warn(
+      JSON.stringify({
+        event: "firebase_token_rejected",
+        errorName: error instanceof Error ? error.name : "UnknownError"
+      })
+    );
+    res.status(401).json({
+      code: "INVALID_TOKEN",
+      message: "Your sign-in session expired. Please sign in again."
+    });
+  }
+};
+
+// server/app.ts
 var EXPERIENCE_LEVELS = ["", "student", "junior", "mid", "senior"];
 var accountProfileUpdateSchema = z3.object({
   displayName: z3.string().trim().max(80).optional(),
@@ -1728,7 +1996,6 @@ function handleSingleFileUpload(req, res, next) {
 }
 function createApiApp(options = {}) {
   const { loadAccountModule } = options;
-  const requireAuthLazy = createRequireAuthLazy(loadAccountModule);
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
@@ -1766,7 +2033,7 @@ function createApiApp(options = {}) {
     countDailyCap: false,
     dailyCap: rlConfig.dailyCap
   });
-  app.use("/api/resume/parse", lightRateLimit, requireAuthLazy, (req, res, next) => {
+  app.use("/api/resume/parse", lightRateLimit, requireAuth, (req, res, next) => {
     setNoStore(res);
     const contentType = String(req.headers["content-type"] ?? "").toLowerCase();
     if (contentType.includes("multipart/form-data")) {
@@ -1822,7 +2089,7 @@ function createApiApp(options = {}) {
   app.post(
     "/api/analyze",
     aiRateLimit,
-    requireAuthLazy,
+    requireAuth,
     express.json({ limit: "256kb" }),
     async (req, res) => {
       setNoStore(res);
@@ -1856,7 +2123,7 @@ function createApiApp(options = {}) {
   app.post(
     "/api/interview/start",
     aiRateLimit,
-    requireAuthLazy,
+    requireAuth,
     express.json({ limit: "256kb" }),
     async (req, res) => {
       setNoStore(res);
@@ -1890,7 +2157,7 @@ function createApiApp(options = {}) {
   app.post(
     "/api/interview/answer",
     aiRateLimit,
-    requireAuthLazy,
+    requireAuth,
     express.json({ limit: "256kb" }),
     async (req, res) => {
       setNoStore(res);
@@ -1959,7 +2226,7 @@ function createApiApp(options = {}) {
   app.post(
     "/api/interview/report",
     lightRateLimit,
-    requireAuthLazy,
+    requireAuth,
     express.json({ limit: "16kb" }),
     (req, res) => {
       setNoStore(res);
@@ -1986,7 +2253,7 @@ function createApiApp(options = {}) {
     "/api/account/me",
     lightRateLimit,
     requireDatabaseConfigured,
-    requireAuthLazy,
+    requireAuth,
     async (req, res) => {
       setNoStore(res);
       try {
@@ -2010,7 +2277,7 @@ function createApiApp(options = {}) {
     "/api/account/profile",
     lightRateLimit,
     requireDatabaseConfigured,
-    requireAuthLazy,
+    requireAuth,
     express.json({ limit: "16kb" }),
     async (req, res) => {
       setNoStore(res);
@@ -2042,7 +2309,7 @@ function createApiApp(options = {}) {
     "/api/account/scores",
     lightRateLimit,
     requireDatabaseConfigured,
-    requireAuthLazy,
+    requireAuth,
     express.json({ limit: "16kb" }),
     async (req, res) => {
       setNoStore(res);
@@ -2074,7 +2341,7 @@ function createApiApp(options = {}) {
     "/api/account/me",
     lightRateLimit,
     requireDatabaseConfigured,
-    requireAuthLazy,
+    requireAuth,
     async (req, res) => {
       setNoStore(res);
       try {

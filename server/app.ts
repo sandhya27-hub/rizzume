@@ -29,38 +29,13 @@ import {
   createRateLimitStore,
   loadRateLimitConfig,
 } from './rateLimiter';
-import type { AuthRequest } from '../src/middleware/auth.ts';
+import { requireAuth, type AuthRequest } from '../src/middleware/auth.ts';
 import type * as AccountModule from './accountModule';
 
 export type AccountModuleLoader = () => Promise<typeof AccountModule>;
 
 export interface ApiAppOptions {
   loadAccountModule?: AccountModuleLoader;
-}
-
-function createRequireAuthLazy(loadAccountModule?: AccountModuleLoader) {
-  return async (req: AuthRequest, res: Response, next: NextFunction) => {
-    if (!loadAccountModule) {
-      setNoStore(res);
-      res.status(503).json({
-        code: 'AUTH_UNAVAILABLE',
-        message: 'Sign-in verification is temporarily unavailable. Please try again in a moment.',
-      });
-      return;
-    }
-    try {
-      const { requireAuth } = await loadAccountModule();
-      await requireAuth(req, res, next);
-    } catch (err) {
-      const errName = err instanceof Error ? err.name : 'UnknownError';
-      console.warn(JSON.stringify({ event: 'auth_middleware_load_failed', errName }));
-      setNoStore(res);
-      res.status(503).json({
-        code: 'AUTH_UNAVAILABLE',
-        message: 'Sign-in verification is temporarily unavailable. Please try again in a moment.',
-      });
-    }
-  };
 }
 
 const EXPERIENCE_LEVELS = ['', 'student', 'junior', 'mid', 'senior'] as const;
@@ -152,7 +127,6 @@ function handleSingleFileUpload(req: Request, res: Response, next: NextFunction)
  */
 export function createApiApp(options: ApiAppOptions = {}): express.Express {
   const { loadAccountModule } = options;
-  const requireAuthLazy = createRequireAuthLazy(loadAccountModule);
   const app = express();
   app.disable('x-powered-by');
   // Trust the first reverse proxy hop (Cloud Run / Vercel) so req.ip reflects the caller.
@@ -200,7 +174,7 @@ export function createApiApp(options: ApiAppOptions = {}): express.Express {
   });
 
   // Strict JSON size cap for pasted resumes (never log request bodies).
-  app.use('/api/resume/parse', lightRateLimit, requireAuthLazy, (req, res, next) => {
+  app.use('/api/resume/parse', lightRateLimit, requireAuth, (req, res, next) => {
     setNoStore(res);
     const contentType = String(req.headers['content-type'] ?? '').toLowerCase();
     if (contentType.includes('multipart/form-data')) {
@@ -265,7 +239,7 @@ export function createApiApp(options: ApiAppOptions = {}): express.Express {
   app.post(
     '/api/analyze',
     aiRateLimit,
-    requireAuthLazy,
+    requireAuth,
     express.json({ limit: '256kb' }),
     async (req: Request, res: Response) => {
       setNoStore(res);
@@ -301,7 +275,7 @@ export function createApiApp(options: ApiAppOptions = {}): express.Express {
   app.post(
     '/api/interview/start',
     aiRateLimit,
-    requireAuthLazy,
+    requireAuth,
     express.json({ limit: '256kb' }),
     async (req: Request, res: Response) => {
       setNoStore(res);
@@ -337,7 +311,7 @@ export function createApiApp(options: ApiAppOptions = {}): express.Express {
   app.post(
     '/api/interview/answer',
     aiRateLimit,
-    requireAuthLazy,
+    requireAuth,
     express.json({ limit: '256kb' }),
     async (req: Request, res: Response) => {
       setNoStore(res);
@@ -412,7 +386,7 @@ export function createApiApp(options: ApiAppOptions = {}): express.Express {
   app.post(
     '/api/interview/report',
     lightRateLimit,
-    requireAuthLazy,
+    requireAuth,
     express.json({ limit: '16kb' }),
     (req: Request, res: Response) => {
       setNoStore(res);
@@ -444,7 +418,7 @@ export function createApiApp(options: ApiAppOptions = {}): express.Express {
     '/api/account/me',
     lightRateLimit,
     requireDatabaseConfigured,
-    requireAuthLazy,
+    requireAuth,
     async (req: AuthRequest, res: Response) => {
       setNoStore(res);
       try {
@@ -469,7 +443,7 @@ export function createApiApp(options: ApiAppOptions = {}): express.Express {
     '/api/account/profile',
     lightRateLimit,
     requireDatabaseConfigured,
-    requireAuthLazy,
+    requireAuth,
     express.json({ limit: '16kb' }),
     async (req: AuthRequest, res: Response) => {
       setNoStore(res);
@@ -503,7 +477,7 @@ export function createApiApp(options: ApiAppOptions = {}): express.Express {
     '/api/account/scores',
     lightRateLimit,
     requireDatabaseConfigured,
-    requireAuthLazy,
+    requireAuth,
     express.json({ limit: '16kb' }),
     async (req: AuthRequest, res: Response) => {
       setNoStore(res);
@@ -538,7 +512,7 @@ export function createApiApp(options: ApiAppOptions = {}): express.Express {
     '/api/account/me',
     lightRateLimit,
     requireDatabaseConfigured,
-    requireAuthLazy,
+    requireAuth,
     async (req: AuthRequest, res: Response) => {
       setNoStore(res);
       try {

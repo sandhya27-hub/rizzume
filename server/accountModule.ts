@@ -1,4 +1,3 @@
-export { requireAuth } from '../src/middleware/auth.ts';
 export {
   getOrCreateUser,
   updateUserProfile,

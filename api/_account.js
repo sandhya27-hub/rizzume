@@ -4,59 +4,6 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
-// src/lib/firebase-admin.ts
-import { initializeApp, getApps, getApp } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
-
-// firebase-applet-config.json
-var firebase_applet_config_default = {
-  projectId: "eng-feat-001dl",
-  appId: "1:875795983511:web:564500aed0a7cefe388dd2",
-  apiKey: "AIzaSyCG2DmNmL9JQsDahVM9IcDyuSoUFZBm4ac",
-  authDomain: "eng-feat-001dl.firebaseapp.com",
-  storageBucket: "eng-feat-001dl.firebasestorage.app",
-  messagingSenderId: "875795983511",
-  measurementId: "",
-  oAuthClientId: "875795983511-gb907r9vs402cghdb8vf42sfdk3s6gdc.apps.googleusercontent.com",
-  recaptchaSiteKey: ""
-};
-
-// src/lib/firebase-admin.ts
-var adminApp = getApps().length ? getApp() : initializeApp({
-  projectId: firebase_applet_config_default.projectId
-});
-var adminAuth = getAuth(adminApp);
-
-// src/middleware/auth.ts
-var requireAuth = async (req, res, next) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    res.status(401).json({
-      code: "UNAUTHORIZED",
-      message: "Please sign in to access your account."
-    });
-    return;
-  }
-  const token = authHeader.slice("Bearer ".length).trim();
-  if (!token) {
-    res.status(401).json({
-      code: "UNAUTHORIZED",
-      message: "Please sign in to access your account."
-    });
-    return;
-  }
-  try {
-    req.user = await adminAuth.verifyIdToken(token);
-    next();
-  } catch (error) {
-    console.warn("Error verifying Firebase ID token:", error instanceof Error ? error.name : "UnknownError");
-    res.status(401).json({
-      code: "INVALID_TOKEN",
-      message: "Your sign-in session expired. Please sign in again."
-    });
-  }
-};
-
 // src/db/users.ts
 import { desc, eq } from "drizzle-orm";
 
@@ -270,6 +217,5 @@ export {
   getOrCreateUser,
   getScoreHistoryForUid,
   recordScoreSnapshot,
-  requireAuth,
   updateUserProfile
 };
