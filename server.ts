@@ -44,7 +44,9 @@ const isProduction =
   (process.env.NODE_ENV !== 'development' && fs.existsSync(distIndexPath));
 
 async function startServer() {
-  const app = createApiApp();
+  const app = createApiApp({
+    loadAccountModule: () => import('./server/accountModule'),
+  });
 
   if (isProduction) {
     const rawHtml = fs.readFileSync(distIndexPath, 'utf8');

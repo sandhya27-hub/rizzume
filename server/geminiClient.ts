@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import type { GoogleGenAI } from '@google/genai';
 
 /**
  * Default model chosen after checking available models in the SDK registry and
@@ -104,13 +104,14 @@ export function classifyGeminiError(err: unknown): ClassifiedGeminiError {
 
 let cachedClient: GoogleGenAI | null = null;
 
-export function getGeminiClient(): GoogleGenAI {
+export async function getGeminiClient(): Promise<GoogleGenAI> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY_MISSING');
   }
   if (!cachedClient) {
-    cachedClient = new GoogleGenAI({
+    const { GoogleGenAI: GoogleGenAICtor } = await import('@google/genai');
+    cachedClient = new GoogleGenAICtor({
       apiKey,
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
     });

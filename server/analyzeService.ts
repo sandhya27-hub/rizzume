@@ -100,7 +100,7 @@ function extractJsonText(raw: string): string {
 
 function defaultModelCallerFactory(model: string): ModelCaller {
   return async (prompt: string, systemInstruction: string) => {
-    const ai = getGeminiClient();
+    const ai = await getGeminiClient();
     const supportsMinimal =
       model === 'gemini-helium' || model === 'gemini-3.5-flash-lite';
     const interaction = await ai.interactions.create({

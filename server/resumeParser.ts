@@ -1,5 +1,3 @@
-import mammoth from 'mammoth';
-import { extractText } from 'unpdf';
 import { detectResumeFileType } from './fileType';
 import {
   MAX_FILE_BYTES,
@@ -72,6 +70,7 @@ export async function parseResumeBuffer(buffer: Buffer): Promise<ParsedResumeRes
   if (detectedType === 'pdf') {
     try {
       // Copy into a standalone ArrayBuffer so pdf.js never reads/detaches a pooled Node Buffer.
+      const { extractText } = await import('unpdf');
       const pdfData = Uint8Array.from(buffer);
       const result = await extractText(pdfData, { mergePages: true });
       extracted = Array.isArray(result.text) ? result.text.join('\n') : String(result.text ?? '');
@@ -94,6 +93,11 @@ export async function parseResumeBuffer(buffer: Buffer): Promise<ParsedResumeRes
     }
   } else {
     try {
+      const mammothModule = await import('mammoth');
+      const mammoth =
+        'extractRawText' in mammothModule
+          ? mammothModule
+          : (mammothModule as { default: typeof mammothModule }).default;
       const result = await mammoth.extractRawText({ buffer });
       extracted = String(result.value ?? '');
     } catch (err) {

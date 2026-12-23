@@ -29,14 +29,39 @@ import {
   createRateLimitStore,
   loadRateLimitConfig,
 } from './rateLimiter';
-import { requireAuth, type AuthRequest } from '../src/middleware/auth.ts';
-import {
-  deleteUserAccountData,
-  getOrCreateUser,
-  getScoreHistoryForUid,
-  recordScoreSnapshot,
-  updateUserProfile,
-} from '../src/db/users.ts';
+import type { AuthRequest } from '../src/middleware/auth.ts';
+import type * as AccountModule from './accountModule';
+
+export type AccountModuleLoader = () => Promise<typeof AccountModule>;
+
+export interface ApiAppOptions {
+  loadAccountModule?: AccountModuleLoader;
+}
+
+function createRequireAuthLazy(loadAccountModule?: AccountModuleLoader) {
+  return async (req: AuthRequest, res: Response, next: NextFunction) => {
+    if (!loadAccountModule) {
+      setNoStore(res);
+      res.status(503).json({
+        code: 'AUTH_UNAVAILABLE',
+        message: 'Sign-in verification is temporarily unavailable on this host. Guest reviews still work.',
+      });
+      return;
+    }
+    try {
+      const { requireAuth } = await loadAccountModule();
+      await requireAuth(req, res, next);
+    } catch (err) {
+      const errName = err instanceof Error ? err.name : 'UnknownError';
+      console.warn(JSON.stringify({ event: 'auth_middleware_load_failed', errName }));
+      setNoStore(res);
+      res.status(503).json({
+        code: 'AUTH_UNAVAILABLE',
+        message: 'Sign-in verification is temporarily unavailable on this host. Guest reviews still work.',
+      });
+    }
+  };
+}
 
 const EXPERIENCE_LEVELS = ['', 'student', 'junior', 'mid', 'senior'] as const;
 
@@ -125,7 +150,9 @@ function handleSingleFileUpload(req: Request, res: Response, next: NextFunction)
  * and /api/* endpoints. Reused by both Cloud Run / local server.ts and
  * the Vercel serverless entrypoint (server/vercel.ts -> api/index.js).
  */
-export function createApiApp(): express.Express {
+export function createApiApp(options: ApiAppOptions = {}): express.Express {
+  const { loadAccountModule } = options;
+  const requireAuthLazy = createRequireAuthLazy(loadAccountModule);
   const app = express();
   app.disable('x-powered-by');
   // Trust the first reverse proxy hop (Cloud Run / Vercel) so req.ip reflects the caller.
@@ -146,6 +173,7 @@ export function createApiApp(): express.Express {
     setNoStore(res);
     res.json({
       status: 'ok',
+      nodeVersion: process.version,
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
       databaseConfigured: isDatabaseConfigured(),
     });
@@ -411,11 +439,13 @@ export function createApiApp(): express.Express {
   app.get(
     '/api/account/me',
     lightRateLimit,
-    requireAuth,
     requireDatabaseConfigured,
+    requireAuthLazy,
     async (req: AuthRequest, res: Response) => {
       setNoStore(res);
       try {
+        if (!loadAccountModule) throw new Error('Account database module is unavailable.');
+        const { getOrCreateUser, getScoreHistoryForUid } = await loadAccountModule();
         const uid = req.user!.uid;
         const email = req.user!.email ?? '';
         const defaultName = typeof req.user!.name === 'string' ? req.user!.name : '';
@@ -434,8 +464,8 @@ export function createApiApp(): express.Express {
   app.patch(
     '/api/account/profile',
     lightRateLimit,
-    requireAuth,
     requireDatabaseConfigured,
+    requireAuthLazy,
     express.json({ limit: '16kb' }),
     async (req: AuthRequest, res: Response) => {
       setNoStore(res);
@@ -450,6 +480,8 @@ export function createApiApp(): express.Express {
       }
 
       try {
+        if (!loadAccountModule) throw new Error('Account database module is unavailable.');
+        const { updateUserProfile } = await loadAccountModule();
         const uid = req.user!.uid;
         const email = req.user!.email ?? '';
         const profile = await updateUserProfile(uid, email, parsedBody.data);
@@ -466,8 +498,8 @@ export function createApiApp(): express.Express {
   app.post(
     '/api/account/scores',
     lightRateLimit,
-    requireAuth,
     requireDatabaseConfigured,
+    requireAuthLazy,
     express.json({ limit: '16kb' }),
     async (req: AuthRequest, res: Response) => {
       setNoStore(res);
@@ -482,6 +514,8 @@ export function createApiApp(): express.Express {
       }
 
       try {
+        if (!loadAccountModule) throw new Error('Account database module is unavailable.');
+        const { recordScoreSnapshot } = await loadAccountModule();
         const uid = req.user!.uid;
         const email = req.user!.email ?? '';
         const result = await recordScoreSnapshot(uid, email, parsedBody.data);
@@ -499,11 +533,13 @@ export function createApiApp(): express.Express {
   app.delete(
     '/api/account/me',
     lightRateLimit,
-    requireAuth,
     requireDatabaseConfigured,
+    requireAuthLazy,
     async (req: AuthRequest, res: Response) => {
       setNoStore(res);
       try {
+        if (!loadAccountModule) throw new Error('Account database module is unavailable.');
+        const { deleteUserAccountData } = await loadAccountModule();
         const uid = req.user!.uid;
         await deleteUserAccountData(uid);
         res.json({ deleted: true });

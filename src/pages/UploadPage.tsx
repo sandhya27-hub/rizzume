@@ -342,7 +342,11 @@ export function UploadPage({
           setErrorMessage(payload?.message ?? null);
           return;
         }
-        if (response.status === 404 || response.status >= 502) {
+        if (
+          response.status === 404 ||
+          response.status >= 502 ||
+          (response.status >= 500 && !payload?.code)
+        ) {
           try {
             const { ClientResumeParseError, parseResumeFileClient } = await import(
               '../lib/clientResumeParser'
@@ -441,7 +445,11 @@ export function UploadPage({
           setErrorMessage(payload?.message ?? null);
           return;
         }
-        if (response.status === 404 || response.status >= 502) {
+        if (
+          response.status === 404 ||
+          response.status >= 502 ||
+          (response.status >= 500 && !payload?.code)
+        ) {
           try {
             const { ClientResumeParseError, parsePastedResumeClient } = await import(
               '../lib/clientResumeParser'
