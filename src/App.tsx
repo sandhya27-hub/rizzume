@@ -3,7 +3,7 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { LazyMotion, MotionConfig } from 'motion/react';
 import { COPY, t, type VoiceMode } from './copy';
 import { readInitialSoundEnabled, saveSoundEnabled } from './lib/sound';
-import { auth } from './lib/firebase';
+import { auth, completeGoogleRedirect } from './lib/firebase';
 import { fetchMyAccount } from './lib/accountApi';
 import { TopBar } from './components/TopBar';
 import { Footer } from './components/Footer';
@@ -57,13 +57,23 @@ export default function App() {
   const [toast, setToast] = useState<ToastItem | null>(null);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [redirectAuthErrorCode, setRedirectAuthErrorCode] = useState<string | null>(null);
 
   const intendedRouteRef = useRef<'/' | '/upload' | '/account'>('/');
   const syncedUidRef = useRef<string | null>(null);
 
   useEffect(() => {
+    completeGoogleRedirect().catch((err) => {
+      const code =
+        err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : 'auth/redirect-failed';
+      setRedirectAuthErrorCode(code);
+    });
+
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setAuthUser(user);
+      if (user) {
+        setRedirectAuthErrorCode(null);
+      }
       setAuthReady(true);
     });
     return unsubscribe;
@@ -217,6 +227,8 @@ export default function App() {
                   mode={mode}
                   authUser={authUser}
                   authReady={authReady}
+                  initialAuthErrorCode={redirectAuthErrorCode}
+                  onClearInitialAuthError={() => setRedirectAuthErrorCode(null)}
                   onModeChange={setVoiceMode}
                   onBack={() => navigate(authUser ? '/' : '/login')}
                   onNavigateLegal={(kind) => navigate(kind === 'privacy' ? '/privacy' : '/terms')}

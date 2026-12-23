@@ -781,8 +781,24 @@ export const COPY = {
       plain: 'Google sign-in is not enabled in Firebase Authentication. Enable it in Firebase Console → Authentication → Sign-in method.',
     },
     errorAuthNetwork: {
-      genz: 'Could not reach Google sign-in. Check your connection or ad-blocker and try again.',
-      plain: 'A network error interrupted Google sign-in. Check your connection or browser blockers and try again.',
+      genz: 'Could not reach Google sign-in. Check your connection or ad-blocker, or try redirect sign-in below.',
+      plain: 'A network error interrupted Google sign-in. Check your connection or browser blockers, or use redirect sign-in below.',
+    },
+    redirectSignInLink: {
+      genz: 'Popup blocked or stuck? Try redirect sign-in instead',
+      plain: 'Trouble with pop-ups? Use redirect sign-in instead',
+    },
+    redirectSignInBtn: {
+      genz: 'Try redirect sign-in instead',
+      plain: 'Use redirect sign-in',
+    },
+    redirectingBtn: {
+      genz: 'Redirecting to Google...',
+      plain: 'Redirecting to Google...',
+    },
+    inAppBrowserTip: {
+      genz: 'Opened inside an app browser? If Google sign-in fails, tap ⋮ and choose Open in Chrome or Safari.',
+      plain: 'If you opened this inside another app, tap the menu button and select Open in Chrome or Safari for reliable sign-in.',
     },
     errorAuthDifferentCredential: {
       genz: 'That email already uses a different sign-in method. Try signing in with the original one.',

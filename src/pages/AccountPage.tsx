@@ -17,7 +17,12 @@ import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { HandUnderline } from '../components/ui/HandUnderline';
 import { handleTablistKeyDown } from '../lib/keyboardNav';
-import { logOut, signInWithGoogle } from '../lib/firebase';
+import {
+  isEmbeddedInAppBrowser,
+  logOut,
+  signInWithGoogle,
+  signInWithGoogleRedirect,
+} from '../lib/firebase';
 import {
   deleteMyAccount,
   fetchMyAccount,
@@ -35,6 +40,8 @@ interface AccountPageProps {
   mode: VoiceMode;
   authUser: User | null;
   authReady: boolean;
+  initialAuthErrorCode?: string | null;
+  onClearInitialAuthError?: () => void;
   onModeChange: (nextMode: VoiceMode) => void;
   onBack: () => void;
   onNavigateLegal?: (kind: 'privacy' | 'terms') => void;
@@ -55,6 +62,8 @@ export function AccountPage({
   mode,
   authUser,
   authReady,
+  initialAuthErrorCode,
+  onClearInitialAuthError,
   onModeChange,
   onBack,
   onNavigateLegal,
@@ -63,7 +72,10 @@ export function AccountPage({
 }: AccountPageProps) {
   const [tab, setTab] = useState<AccountTab>(initialTab);
   const [authBusy, setAuthBusy] = useState(false);
+  const [authBusyMode, setAuthBusyMode] = useState<'popup' | 'redirect'>('popup');
   const [authError, setAuthError] = useState<string | null>(null);
+  const [showRedirectFallback, setShowRedirectFallback] = useState(false);
+  const [inAppBrowser] = useState(() => isEmbeddedInAppBrowser());
 
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -136,36 +148,92 @@ export function AccountPage({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [confirmDeleteOpen]);
 
+  const mapAuthError = (code: string): { message: string; offerRedirect: boolean } => {
+    if (
+      code === 'auth/popup-closed-by-user' ||
+      code === 'auth/popup-blocked' ||
+      code === 'auth/cancelled-popup-request'
+    ) {
+      return { message: t(COPY.account.errorAuthPopup, mode), offerRedirect: true };
+    }
+    if (code === 'auth/unauthorized-domain') {
+      const host = window.location.hostname || 'this domain';
+      return { message: `${t(COPY.account.errorAuthDomain, mode)} (${host})`, offerRedirect: false };
+    }
+    if (code === 'auth/operation-not-allowed') {
+      return { message: t(COPY.account.errorAuthProvider, mode), offerRedirect: false };
+    }
+    if (code === 'auth/network-request-failed') {
+      return {
+        message: `${t(COPY.account.errorAuthNetwork, mode)} (${code})`,
+        offerRedirect: true,
+      };
+    }
+    if (code === 'auth/account-exists-with-different-credential') {
+      return { message: t(COPY.account.errorAuthDifferentCredential, mode), offerRedirect: false };
+    }
+    return {
+      message: code
+        ? `${t(COPY.account.errorGeneric, mode)} (${code})`
+        : t(COPY.account.errorGeneric, mode),
+      offerRedirect: code === 'auth/internal-error' || code === 'auth/redirect-failed',
+    };
+  };
+
+  useEffect(() => {
+    if (!initialAuthErrorCode) return;
+    const mapped = mapAuthError(initialAuthErrorCode);
+    setAuthError(mapped.message);
+    setShowRedirectFallback(mapped.offerRedirect);
+    onClearInitialAuthError?.();
+  }, [initialAuthErrorCode]);
+
+  const handleGoogleRedirectAuth = async () => {
+    setAuthError(null);
+    setShowRedirectFallback(false);
+    setAuthBusyMode('redirect');
+    setAuthBusy(true);
+    try {
+      await signInWithGoogleRedirect();
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+      const mapped = mapAuthError(code);
+      setAuthError(mapped.message);
+      setShowRedirectFallback(false);
+      setAuthBusy(false);
+    }
+  };
+
   const handleGoogleAuth = async () => {
     setAuthError(null);
+    setShowRedirectFallback(false);
+    setAuthBusyMode('popup');
     setAuthBusy(true);
     try {
       await signInWithGoogle();
     } catch (err) {
       const code =
         err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
-      if (
-        code === 'auth/popup-closed-by-user' ||
-        code === 'auth/popup-blocked' ||
-        code === 'auth/cancelled-popup-request'
-      ) {
-        setAuthError(t(COPY.account.errorAuthPopup, mode));
-      } else if (code === 'auth/unauthorized-domain') {
-        const host = window.location.hostname || 'this domain';
-        setAuthError(`${t(COPY.account.errorAuthDomain, mode)} (${host})`);
-      } else if (code === 'auth/operation-not-allowed') {
-        setAuthError(t(COPY.account.errorAuthProvider, mode));
-      } else if (code === 'auth/network-request-failed') {
-        setAuthError(t(COPY.account.errorAuthNetwork, mode));
-      } else if (code === 'auth/account-exists-with-different-credential') {
-        setAuthError(t(COPY.account.errorAuthDifferentCredential, mode));
-      } else {
-        setAuthError(
-          code
-            ? `${t(COPY.account.errorGeneric, mode)} (${code})`
-            : t(COPY.account.errorGeneric, mode),
-        );
+      if (code === 'auth/popup-blocked') {
+        try {
+          setAuthBusyMode('redirect');
+          await signInWithGoogleRedirect();
+          return;
+        } catch (redirectErr) {
+          const rCode =
+            redirectErr && typeof redirectErr === 'object' && 'code' in redirectErr
+              ? String((redirectErr as { code?: unknown }).code)
+              : '';
+          const mapped = mapAuthError(rCode || code);
+          setAuthError(mapped.message);
+          setShowRedirectFallback(mapped.offerRedirect);
+          return;
+        }
       }
+      const mapped = mapAuthError(code);
+      setAuthError(mapped.message);
+      setShowRedirectFallback(mapped.offerRedirect);
     } finally {
       setAuthBusy(false);
     }
@@ -342,23 +410,54 @@ export function AccountPage({
                   iconPosition="left"
                 >
                   {authBusy
-                    ? t(COPY.account.signingIn, mode)
+                    ? authBusyMode === 'redirect'
+                      ? t(COPY.account.redirectingBtn, mode)
+                      : t(COPY.account.signingIn, mode)
                     : tab === 'signup'
                       ? t(COPY.account.googleSignupBtn, mode)
                       : t(COPY.account.googleLoginBtn, mode)}
                 </Button>
 
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={() => void handleGoogleRedirectAuth()}
+                  className="min-h-[44px] cursor-pointer text-left text-sm font-bold text-ink underline decoration-2 underline-offset-4 hover:text-cobalt disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {t(COPY.account.redirectSignInLink, mode)}
+                </button>
+
                 <p className="text-sm leading-relaxed text-ink-muted">
                   {t(COPY.account.noPasswordNote, mode)}
                 </p>
 
+                {inAppBrowser ? (
+                  <div className="border-2 border-ink bg-lime/35 p-3 text-xs font-medium leading-relaxed text-ink">
+                    {t(COPY.account.inAppBrowserTip, mode)}
+                  </div>
+                ) : null}
+
                 {authError ? (
                   <div
                     role="alert"
-                    className="flex items-start gap-2.5 border-[3px] border-ink bg-tomato p-3.5 text-sm font-bold text-paper-surface shadow-[3px_3px_0px_#141414]"
+                    className="space-y-3 border-[3px] border-ink bg-tomato p-3.5 text-sm font-bold text-paper-surface shadow-[3px_3px_0px_#141414]"
                   >
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                    <p>{authError}</p>
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <p>{authError}</p>
+                    </div>
+                    {showRedirectFallback ? (
+                      <button
+                        type="button"
+                        disabled={authBusy}
+                        onClick={() => void handleGoogleRedirectAuth()}
+                        className="min-h-[44px] w-full cursor-pointer border-2 border-ink bg-lime px-4 py-2 text-sm font-bold text-ink shadow-[2px_2px_0px_#141414] hover:bg-paper-surface disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {authBusy && authBusyMode === 'redirect'
+                          ? t(COPY.account.redirectingBtn, mode)
+                          : t(COPY.account.redirectSignInBtn, mode)}
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
               </div>

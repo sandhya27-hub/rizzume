@@ -1,8 +1,12 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
+  browserLocalPersistence,
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
+  setPersistence,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -10,11 +14,30 @@ import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
+// Explicitly keep auth state persisted across full-page redirects on mobile browsers.
+void setPersistence(auth, browserLocalPersistence).catch(() => {
+  // Ignore persistence errors in restricted private/sandboxed browsing modes.
+});
+
 export const googleAuthProvider = new GoogleAuthProvider();
 googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const signInWithGoogle = () => signInWithPopup(auth, googleAuthProvider);
+export const signInWithGoogleRedirect = () => signInWithRedirect(auth, googleAuthProvider);
+export const completeGoogleRedirect = () => getRedirectResult(auth);
 export const logOut = () => signOut(auth);
+
+/**
+ * Detects embedded in-app browsers (WhatsApp, Instagram, Facebook, LinkedIn, etc.)
+ * where Google OAuth popups frequently fail or get blocked.
+ */
+export function isEmbeddedInAppBrowser(userAgent?: string): boolean {
+  const ua = userAgent ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '');
+  if (!ua) return false;
+  return /FBAN|FBAV|Instagram|Line\/|MicroMessenger|WhatsApp|Snapchat|Twitter|LinkedInApp|; wv\)/i.test(
+    ua,
+  );
+}
 
 export async function authFetch(input: string, init: RequestInit = {}): Promise<Response> {
   await auth.authStateReady();
