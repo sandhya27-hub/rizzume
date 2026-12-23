@@ -19,7 +19,8 @@ import { HandUnderline } from './ui/HandUnderline';
 import { ProgressBar } from './ui/ProgressBar';
 import { ReactionSticker } from './ui/ReactionSticker';
 import { REACTION_MAP } from '../lib/reactions';
-import { fetchWithTimeout, isAbortError } from '../lib/fetchWithTimeout';
+import { isAbortError } from '../lib/fetchWithTimeout';
+import { authFetchWithTimeout } from '../lib/firebase';
 import { handleRadiogroupKeyDown } from '../lib/keyboardNav';
 import type { ToastTone } from './ui/Toast';
 
@@ -169,7 +170,7 @@ export function InterviewView({
     setReportedIds({});
 
     try {
-      const response = await fetchWithTimeout(
+      const response = await authFetchWithTimeout(
         '/api/interview/start',
         {
           method: 'POST',
@@ -274,7 +275,7 @@ export function InterviewView({
 
     setSubmitting(true);
     try {
-      const response = await fetchWithTimeout(
+      const response = await authFetchWithTimeout(
         '/api/interview/answer',
         {
           method: 'POST',
@@ -365,7 +366,7 @@ export function InterviewView({
     if (!currentQuestion || reporting || isCurrentReported) return;
     setReporting(true);
     try {
-      const response = await fetchWithTimeout(
+      const response = await authFetchWithTimeout(
         '/api/interview/report',
         {
           method: 'POST',

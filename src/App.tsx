@@ -1,9 +1,10 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { LazyMotion, MotionConfig } from 'motion/react';
 import { COPY, t, type VoiceMode } from './copy';
 import { readInitialSoundEnabled, saveSoundEnabled } from './lib/sound';
 import { auth } from './lib/firebase';
+import { fetchMyAccount } from './lib/accountApi';
 import { TopBar } from './components/TopBar';
 import { Footer } from './components/Footer';
 import { LandingDirectionsPage } from './pages/LandingDirectionsPage';
@@ -34,6 +35,10 @@ function readInitialRoute(): AppRoute {
   return '/';
 }
 
+function isPublicRoute(route: AppRoute): boolean {
+  return route === '/login' || route === '/signup' || route === '/privacy' || route === '/terms';
+}
+
 function readInitialVoiceMode(): VoiceMode {
   try {
     const saved = window.localStorage.getItem(VOICE_STORAGE_KEY);
@@ -53,6 +58,9 @@ export default function App() {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
 
+  const intendedRouteRef = useRef<'/' | '/upload' | '/account'>('/');
+  const syncedUidRef = useRef<string | null>(null);
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setAuthUser(user);
@@ -67,13 +75,47 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const navigate = useCallback((nextRoute: AppRoute) => {
-    if (window.location.pathname !== nextRoute) {
-      window.history.pushState(null, '', nextRoute);
+  const navigate = useCallback(
+    (nextRoute: AppRoute, options?: { replace?: boolean }) => {
+      if (window.location.pathname !== nextRoute) {
+        if (options?.replace) {
+          window.history.replaceState(null, '', nextRoute);
+        } else {
+          window.history.pushState(null, '', nextRoute);
+        }
+      }
+      setRoute(nextRoute);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    },
+    [],
+  );
+
+  // Enforce mandatory sign-in: redirect protected routes to /login when signed out,
+  // and send freshly signed-in users into their intended route (default /).
+  useEffect(() => {
+    if (!authReady) return;
+
+    if (!authUser) {
+      syncedUidRef.current = null;
+      if (!isPublicRoute(route)) {
+        intendedRouteRef.current = route === '/upload' || route === '/account' ? route : '/';
+        navigate('/login', { replace: true });
+      }
+      return;
     }
-    setRoute(nextRoute);
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  }, []);
+
+    if (syncedUidRef.current !== authUser.uid) {
+      syncedUidRef.current = authUser.uid;
+      // Ensure every signed-in user is recorded in the user database when configured.
+      void fetchMyAccount().catch(() => {});
+    }
+
+    if (route === '/login' || route === '/signup') {
+      const target = intendedRouteRef.current || '/';
+      intendedRouteRef.current = '/';
+      navigate(target, { replace: true });
+    }
+  }, [authReady, authUser, navigate, route]);
 
   const setVoiceMode = useCallback((next: VoiceMode) => {
     setMode(next);
@@ -116,6 +158,7 @@ export default function App() {
     route === '/login' || route === '/signup' || route === '/account' ? '/account' : '/';
 
   const firstName = authUser?.displayName?.trim().split(/\s+/)[0]?.slice(0, 14) || undefined;
+  const requiresAuthRedirect = !authReady || (!authUser && !isPublicRoute(route));
 
   return (
     <MotionConfig reducedMotion="user">
@@ -134,7 +177,13 @@ export default function App() {
             soundEnabled={soundEnabled}
             isSignedIn={Boolean(authUser)}
             userLabel={firstName}
-            onNavigate={navigate}
+            onNavigate={(next) => {
+              if (!authUser && !isPublicRoute(next)) {
+                navigate('/login');
+                return;
+              }
+              navigate(next);
+            }}
             onToggleMode={toggleMode}
             onToggleSound={toggleSound}
           />
@@ -149,31 +198,38 @@ export default function App() {
                 </main>
               }
             >
-              {route === '/upload' ? (
-                <UploadPage
-                  mode={mode}
-                  soundEnabled={soundEnabled}
-                  authUser={authUser}
-                  onBack={() => navigate('/')}
-                  onNavigateLegal={(kind) => navigate(kind === 'privacy' ? '/privacy' : '/terms')}
-                  onToast={showToast}
-                />
+              {requiresAuthRedirect ? (
+                <main id="main-content" className="mx-auto max-w-5xl px-4 py-16 sm:px-6">
+                  <p className="font-mono text-xs font-bold uppercase tracking-wider text-ink-muted">
+                    {t(COPY.account.loadingAccount, mode)}
+                  </p>
+                </main>
               ) : route === '/privacy' || route === '/terms' ? (
                 <LegalPage
                   kind={route === '/privacy' ? 'privacy' : 'terms'}
                   mode={mode}
-                  onBack={() => navigate('/')}
+                  onBack={() => navigate(authUser ? '/' : '/login')}
                   onSwitchKind={(kind) => navigate(kind === 'privacy' ? '/privacy' : '/terms')}
                 />
-              ) : route === '/login' || route === '/signup' || route === '/account' ? (
+              ) : !authUser || route === '/login' || route === '/signup' || route === '/account' ? (
                 <AccountPage
                   initialTab={route === '/signup' ? 'signup' : 'login'}
                   mode={mode}
                   authUser={authUser}
                   authReady={authReady}
                   onModeChange={setVoiceMode}
-                  onBack={() => navigate('/')}
+                  onBack={() => navigate(authUser ? '/' : '/login')}
+                  onNavigateLegal={(kind) => navigate(kind === 'privacy' ? '/privacy' : '/terms')}
                   onStartReview={() => navigate('/upload')}
+                  onToast={showToast}
+                />
+              ) : route === '/upload' ? (
+                <UploadPage
+                  mode={mode}
+                  soundEnabled={soundEnabled}
+                  authUser={authUser}
+                  onBack={() => navigate('/')}
+                  onNavigateLegal={(kind) => navigate(kind === 'privacy' ? '/privacy' : '/terms')}
                   onToast={showToast}
                 />
               ) : (
@@ -186,7 +242,16 @@ export default function App() {
             </Suspense>
           </div>
 
-          <Footer mode={mode} onNavigate={navigate} />
+          <Footer
+            mode={mode}
+            onNavigate={(next) => {
+              if (!authUser && !isPublicRoute(next)) {
+                navigate('/login');
+                return;
+              }
+              navigate(next);
+            }}
+          />
 
           <Toast toast={toast} onDismiss={dismissToast} />
         </div>

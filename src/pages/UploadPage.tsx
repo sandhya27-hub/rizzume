@@ -40,7 +40,8 @@ import {
 import { saveMyProfile, saveScoreSnapshot } from '../lib/accountApi';
 import { REACTION_MAP, reactionForScoreBand, type ReactionSpec } from '../lib/reactions';
 import { playReactionSound } from '../lib/sound';
-import { fetchWithTimeout, isAbortError } from '../lib/fetchWithTimeout';
+import { isAbortError } from '../lib/fetchWithTimeout';
+import { authFetchWithTimeout } from '../lib/firebase';
 import { handleTablistKeyDown } from '../lib/keyboardNav';
 import type { ToastTone } from '../components/ui/Toast';
 
@@ -313,7 +314,7 @@ export function UploadPage({
       const formData = new FormData();
       formData.append('file', file);
 
-      const response = await fetchWithTimeout(
+      const response = await authFetchWithTimeout(
         '/api/resume/parse',
         {
           method: 'POST',
@@ -415,7 +416,7 @@ export function UploadPage({
 
     setLoading(true);
     try {
-      const response = await fetchWithTimeout(
+      const response = await authFetchWithTimeout(
         '/api/resume/parse',
         {
           method: 'POST',
@@ -516,7 +517,7 @@ export function UploadPage({
     setAnalyzing(true);
 
     try {
-      const response = await fetchWithTimeout(
+      const response = await authFetchWithTimeout(
         '/api/analyze',
         {
           method: 'POST',

@@ -37,6 +37,7 @@ interface AccountPageProps {
   authReady: boolean;
   onModeChange: (nextMode: VoiceMode) => void;
   onBack: () => void;
+  onNavigateLegal?: (kind: 'privacy' | 'terms') => void;
   onStartReview: () => void;
   onToast: (message: string, tone: ToastTone) => void;
 }
@@ -56,6 +57,7 @@ export function AccountPage({
   authReady,
   onModeChange,
   onBack,
+  onNavigateLegal,
   onStartReview,
   onToast,
 }: AccountPageProps) {
@@ -227,14 +229,16 @@ export function AccountPage({
 
   return (
     <main id="main-content" tabIndex={-1} className="mx-auto max-w-5xl px-4 pt-6 pb-20 sm:px-6 sm:pt-10">
-      <button
-        type="button"
-        onClick={onBack}
-        className="mb-6 inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-ink underline decoration-2 underline-offset-4 hover:text-cobalt"
-      >
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        <span>{t(COPY.account.backHome, mode)}</span>
-      </button>
+      {authUser ? (
+        <button
+          type="button"
+          onClick={onBack}
+          className="mb-6 inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-ink underline decoration-2 underline-offset-4 hover:text-cobalt"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>{t(COPY.account.backHome, mode)}</span>
+        </button>
+      ) : null}
 
       {!authUser ? (
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
@@ -359,15 +363,32 @@ export function AccountPage({
                 ) : null}
               </div>
 
-              <div className="border-t-2 border-dashed border-ink/30 pt-4">
-                <button
-                  type="button"
-                  onClick={onStartReview}
-                  className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-cobalt underline decoration-2 underline-offset-4 hover:text-ink"
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t-2 border-dashed border-ink/30 pt-4 text-xs text-ink-muted">
+                <span>{t(COPY.consent.readLinksPrefix, mode)}</span>
+                <a
+                  href="/privacy"
+                  onClick={(e) => {
+                    if (onNavigateLegal) {
+                      e.preventDefault();
+                      onNavigateLegal('privacy');
+                    }
+                  }}
+                  className="font-bold text-ink underline decoration-2 underline-offset-4 hover:text-cobalt"
                 >
-                  <span>{t(COPY.account.guestCta, mode)}</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
+                  {t(COPY.footer.privacyLink, mode)}
+                </a>
+                <a
+                  href="/terms"
+                  onClick={(e) => {
+                    if (onNavigateLegal) {
+                      e.preventDefault();
+                      onNavigateLegal('terms');
+                    }
+                  }}
+                  className="font-bold text-ink underline decoration-2 underline-offset-4 hover:text-cobalt"
+                >
+                  {t(COPY.footer.termsLink, mode)}
+                </a>
               </div>
             </Card>
           </div>

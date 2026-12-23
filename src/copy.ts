@@ -67,11 +67,11 @@ export const COPY = {
     },
     underlineWord: { genz: 'Then fixed.', plain: 'Ready-to-use fixes.' },
     subhead: {
-      genz: 'Score your PDF or pasted text in under 60 seconds, zero sign-up needed.',
-      plain: 'Get a scored review, line-by-line fixes, and interview practice in under 60 seconds.',
+      genz: 'Score your PDF or pasted text in under 60 seconds after a quick Google sign-in.',
+      plain: 'Sign in with Google for a scored review, line-by-line fixes, and interview practice in under 60 seconds.',
     },
     cta: { genz: 'Review my resume', plain: 'Review my resume' },
-    trust1: { genz: 'No login or email', plain: 'No sign-up or email' },
+    trust1: { genz: 'Quick Google sign-in', plain: 'Quick Google sign-in' },
     trust2: { genz: 'Never stored or logged', plain: 'Never stored or logged' },
     trust3: { genz: 'Score in under 60s', plain: 'Score in under 60 seconds' },
     privacyLink: { genz: 'How your file stays private', plain: 'How your file stays private' },
@@ -85,7 +85,7 @@ export const COPY = {
     },
   },
   directionB: {
-    kicker: { genz: '18+ resume clinic · No login', plain: 'Resume clinic · Ages 18+' },
+    kicker: { genz: '18+ resume clinic · Sign in required', plain: 'Resume clinic · Ages 18+' },
     headline: {
       genz: 'Stop sending mid resumes to good jobs.',
       plain: 'Fix weak resume bullets before you apply.',
@@ -649,8 +649,8 @@ export const COPY = {
       },
       storedTitle: { genz: 'What is stored (and what is not)', plain: 'What is stored and what is not' },
       storedBody: {
-        genz: 'Zero resume files, zero resume text, zero interview answers, and zero API keys are saved in any database or log. If you choose to create an account, we save only your account email, display name, target role, experience level, voice preference, XP, streak count, and numeric score snapshots (role, score, band, date) — never your resume text. On the server, we also keep short-lived salted SHA-256 IP hashes and integer counters for rate limits. Guest progress stays in browser localStorage and wipes with "Reset my data".',
-        plain: 'Rizzume does not store resume files, resume text, typed interview answers, or raw IP addresses in any database or application log. When you optionally sign in, we store only your account email, display name, target role, experience level, voice preference, XP, streak count, and numeric score summaries (role, score, band, date). Rate limiting uses hashed daily IP keys and integer counters only. Guest preferences and XP stay in browser localStorage until you select "Reset my data".',
+        genz: 'Zero resume files, zero resume text, zero interview answers, and zero API keys are saved in any database or log. Signing in lets us track your account with only your email, display name, target role, experience level, voice preference, XP, streak count, and numeric score snapshots (role, score, band, date) — never your resume text. On the server, we also keep short-lived salted SHA-256 IP hashes and integer counters for rate limits. Browser XP/preferences can be wiped with "Reset my data".',
+        plain: 'Rizzume does not store resume files, resume text, typed interview answers, or raw IP addresses in any database or application log. When you sign in, we store only your account email, display name, target role, experience level, voice preference, XP, streak count, and numeric score summaries (role, score, band, date). Rate limiting uses hashed daily IP keys and integer counters only. Browser preferences and XP stay in localStorage until you select "Reset my data".',
       },
       keysTitle: { genz: 'API keys & security', plain: 'Keys and encryption' },
       keysBody: {
@@ -700,10 +700,10 @@ export const COPY = {
       genz: 'Sign in with Google to pull your saved role, XP, and past score numbers. No resume text is ever stored.',
       plain: 'Sign in with Google to access your saved profile, XP, and past score summaries. Resume text is never stored.',
     },
-    signupTitle: { genz: 'Make your Rizzume pass.', plain: 'Create your Rizzume account' },
+    signupTitle: { genz: 'Create your Rizzume pass.', plain: 'Create your Rizzume account' },
     signupSubtitle: {
-      genz: 'Optional — you can still review a resume as a guest. Create an account to save your profile, target role, and score trend.',
-      plain: 'Optional — resume reviews work without an account. Create one to keep your profile, target role, and score history.',
+      genz: 'An account is required to review resumes and run interview practice. We save your profile, target role, and score numbers — never your resume text.',
+      plain: 'An account is required to use resume reviews and interview practice. We save your profile, target role, and score history — never resume text.',
     },
     googleLoginBtn: { genz: 'Sign in with Google', plain: 'Continue with Google' },
     googleSignupBtn: { genz: 'Create account with Google', plain: 'Create account with Google' },
@@ -773,8 +773,8 @@ export const COPY = {
       plain: 'The sign-in popup was closed or blocked. Allow pop-ups and try again.',
     },
     errorAuthDomain: {
-      genz: 'This web address is not approved for Google sign-in yet. Add it in Firebase Console → Authentication → Settings → Authorized domains, or review a resume as a guest.',
-      plain: 'This domain is not listed under Firebase Authorized domains for Google sign-in. Add it in Firebase Console → Authentication → Settings → Authorized domains, or continue as a guest.',
+      genz: 'This web address is not approved for Google sign-in yet. Add it in Firebase Console → Authentication → Settings → Authorized domains.',
+      plain: 'This domain is not listed under Firebase Authorized domains for Google sign-in. Add it in Firebase Console → Authentication → Settings → Authorized domains.',
     },
     errorAuthProvider: {
       genz: 'Google sign-in is turned off in Firebase right now. Turn it on in Firebase Console → Authentication → Sign-in method.',

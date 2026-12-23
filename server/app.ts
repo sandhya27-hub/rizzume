@@ -44,7 +44,7 @@ function createRequireAuthLazy(loadAccountModule?: AccountModuleLoader) {
       setNoStore(res);
       res.status(503).json({
         code: 'AUTH_UNAVAILABLE',
-        message: 'Sign-in verification is temporarily unavailable on this host. Guest reviews still work.',
+        message: 'Sign-in verification is temporarily unavailable. Please try again in a moment.',
       });
       return;
     }
@@ -57,7 +57,7 @@ function createRequireAuthLazy(loadAccountModule?: AccountModuleLoader) {
       setNoStore(res);
       res.status(503).json({
         code: 'AUTH_UNAVAILABLE',
-        message: 'Sign-in verification is temporarily unavailable on this host. Guest reviews still work.',
+        message: 'Sign-in verification is temporarily unavailable. Please try again in a moment.',
       });
     }
   };
@@ -113,7 +113,7 @@ function requireDatabaseConfigured(_req: Request, res: Response, next: NextFunct
     res.status(503).json({
       code: 'ACCOUNT_DB_NOT_CONFIGURED',
       message:
-        'Saved accounts need database credentials (SQL_HOST, SQL_USER, SQL_PASSWORD, SQL_DB_NAME) configured on this host. Guest resume reviews still work without signing in.',
+        'Saved profile history needs database credentials (SQL_HOST, SQL_USER, SQL_PASSWORD, SQL_DB_NAME) configured on this host. Resume reviews and interview practice still work while signed in.',
     });
     return;
   }
@@ -200,7 +200,7 @@ export function createApiApp(options: ApiAppOptions = {}): express.Express {
   });
 
   // Strict JSON size cap for pasted resumes (never log request bodies).
-  app.use('/api/resume/parse', lightRateLimit, (req, res, next) => {
+  app.use('/api/resume/parse', lightRateLimit, requireAuthLazy, (req, res, next) => {
     setNoStore(res);
     const contentType = String(req.headers['content-type'] ?? '').toLowerCase();
     if (contentType.includes('multipart/form-data')) {
@@ -265,6 +265,7 @@ export function createApiApp(options: ApiAppOptions = {}): express.Express {
   app.post(
     '/api/analyze',
     aiRateLimit,
+    requireAuthLazy,
     express.json({ limit: '256kb' }),
     async (req: Request, res: Response) => {
       setNoStore(res);
@@ -300,6 +301,7 @@ export function createApiApp(options: ApiAppOptions = {}): express.Express {
   app.post(
     '/api/interview/start',
     aiRateLimit,
+    requireAuthLazy,
     express.json({ limit: '256kb' }),
     async (req: Request, res: Response) => {
       setNoStore(res);
@@ -335,6 +337,7 @@ export function createApiApp(options: ApiAppOptions = {}): express.Express {
   app.post(
     '/api/interview/answer',
     aiRateLimit,
+    requireAuthLazy,
     express.json({ limit: '256kb' }),
     async (req: Request, res: Response) => {
       setNoStore(res);
@@ -409,6 +412,7 @@ export function createApiApp(options: ApiAppOptions = {}): express.Express {
   app.post(
     '/api/interview/report',
     lightRateLimit,
+    requireAuthLazy,
     express.json({ limit: '16kb' }),
     (req: Request, res: Response) => {
       setNoStore(res);

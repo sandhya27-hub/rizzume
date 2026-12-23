@@ -1641,7 +1641,7 @@ function createRequireAuthLazy(loadAccountModule) {
       setNoStore(res);
       res.status(503).json({
         code: "AUTH_UNAVAILABLE",
-        message: "Sign-in verification is temporarily unavailable on this host. Guest reviews still work."
+        message: "Sign-in verification is temporarily unavailable. Please try again in a moment."
       });
       return;
     }
@@ -1654,7 +1654,7 @@ function createRequireAuthLazy(loadAccountModule) {
       setNoStore(res);
       res.status(503).json({
         code: "AUTH_UNAVAILABLE",
-        message: "Sign-in verification is temporarily unavailable on this host. Guest reviews still work."
+        message: "Sign-in verification is temporarily unavailable. Please try again in a moment."
       });
     }
   };
@@ -1698,7 +1698,7 @@ function requireDatabaseConfigured(_req, res, next) {
     setNoStore(res);
     res.status(503).json({
       code: "ACCOUNT_DB_NOT_CONFIGURED",
-      message: "Saved accounts need database credentials (SQL_HOST, SQL_USER, SQL_PASSWORD, SQL_DB_NAME) configured on this host. Guest resume reviews still work without signing in."
+      message: "Saved profile history needs database credentials (SQL_HOST, SQL_USER, SQL_PASSWORD, SQL_DB_NAME) configured on this host. Resume reviews and interview practice still work while signed in."
     });
     return;
   }
@@ -1766,7 +1766,7 @@ function createApiApp(options = {}) {
     countDailyCap: false,
     dailyCap: rlConfig.dailyCap
   });
-  app.use("/api/resume/parse", lightRateLimit, (req, res, next) => {
+  app.use("/api/resume/parse", lightRateLimit, requireAuthLazy, (req, res, next) => {
     setNoStore(res);
     const contentType = String(req.headers["content-type"] ?? "").toLowerCase();
     if (contentType.includes("multipart/form-data")) {
@@ -1822,6 +1822,7 @@ function createApiApp(options = {}) {
   app.post(
     "/api/analyze",
     aiRateLimit,
+    requireAuthLazy,
     express.json({ limit: "256kb" }),
     async (req, res) => {
       setNoStore(res);
@@ -1855,6 +1856,7 @@ function createApiApp(options = {}) {
   app.post(
     "/api/interview/start",
     aiRateLimit,
+    requireAuthLazy,
     express.json({ limit: "256kb" }),
     async (req, res) => {
       setNoStore(res);
@@ -1888,6 +1890,7 @@ function createApiApp(options = {}) {
   app.post(
     "/api/interview/answer",
     aiRateLimit,
+    requireAuthLazy,
     express.json({ limit: "256kb" }),
     async (req, res) => {
       setNoStore(res);
@@ -1956,6 +1959,7 @@ function createApiApp(options = {}) {
   app.post(
     "/api/interview/report",
     lightRateLimit,
+    requireAuthLazy,
     express.json({ limit: "16kb" }),
     (req, res) => {
       setNoStore(res);
