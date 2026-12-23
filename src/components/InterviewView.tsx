@@ -183,22 +183,38 @@ export function InterviewView({
         60_000,
       );
 
-      const payload = (await response.json()) as {
+      const rawStart = await response.text().catch(() => '');
+      let payload: {
         questions?: PublicInterviewQuestion[];
         answerToken?: string;
         qualitySummary?: QualitySummary;
         code?: string;
         message?: string;
-      };
+      } | null = null;
+      if (rawStart) {
+        try {
+          payload = JSON.parse(rawStart) as {
+            questions?: PublicInterviewQuestion[];
+            answerToken?: string;
+            qualitySummary?: QualitySummary;
+            code?: string;
+            message?: string;
+          };
+        } catch {
+          payload = null;
+        }
+      }
 
-      if (!response.ok || !payload.questions?.length || !payload.answerToken) {
+      if (!response.ok || !payload?.questions?.length || !payload?.answerToken) {
         const fallback =
-          payload.code === 'DAILY_CAP_REACHED'
+          payload?.code === 'DAILY_CAP_REACHED'
             ? t(COPY.clientErrors.dailyCap, mode)
             : response.status === 429
               ? t(COPY.clientErrors.rateLimited, mode)
-              : t(COPY.interview.errorGeneric, mode);
-        setErrorMessage(payload.message ?? fallback);
+              : response.status === 404 && !payload?.message
+                ? t(COPY.clientErrors.backendMissing, mode)
+                : t(COPY.interview.errorGeneric, mode);
+        setErrorMessage(payload?.message ?? fallback);
         setPhase('error');
         return;
       }
@@ -280,18 +296,31 @@ export function InterviewView({
         35_000,
       );
 
-      const payload = (await response.json()) as Partial<QuestionFeedback> & {
+      const rawAnswer = await response.text().catch(() => '');
+      let payload: (Partial<QuestionFeedback> & {
         code?: string;
         message?: string;
-      };
-      if (!response.ok || !payload.type) {
+      }) | null = null;
+      if (rawAnswer) {
+        try {
+          payload = JSON.parse(rawAnswer) as Partial<QuestionFeedback> & {
+            code?: string;
+            message?: string;
+          };
+        } catch {
+          payload = null;
+        }
+      }
+      if (!response.ok || !payload?.type) {
         const fallback =
-          payload.code === 'DAILY_CAP_REACHED'
+          payload?.code === 'DAILY_CAP_REACHED'
             ? t(COPY.clientErrors.dailyCap, mode)
             : response.status === 429
               ? t(COPY.clientErrors.rateLimited, mode)
-              : t(COPY.interview.errorGeneric, mode);
-        setInputError(payload.message ?? fallback);
+              : response.status === 404 && !payload?.message
+                ? t(COPY.clientErrors.backendMissing, mode)
+                : t(COPY.interview.errorGeneric, mode);
+        setInputError(payload?.message ?? fallback);
         return;
       }
 

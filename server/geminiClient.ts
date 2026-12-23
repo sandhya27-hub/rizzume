@@ -59,7 +59,7 @@ export function classifyGeminiError(err: unknown): ClassifiedGeminiError {
     return {
       code: 'API_KEY_MISSING',
       status: 500,
-      message: 'The server is missing GEMINI_API_KEY. Set it in Settings > Secrets.',
+      message: 'The server is missing GEMINI_API_KEY. Add it in your hosting environment variables (Vercel, Cloud Run, or AI Studio Secrets) and redeploy.',
     };
   }
   if (message === 'GEMINI_TIMEOUT' || lower.includes('timeout') || lower.includes('aborted')) {

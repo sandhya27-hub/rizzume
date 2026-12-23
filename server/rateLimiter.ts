@@ -64,7 +64,10 @@ function parsePositiveInt(raw: string | undefined, fallback: number, min: number
 
 export function loadRateLimitConfig(env: NodeJS.ProcessEnv = process.env): RateLimitConfig {
   const windowMinutes = parsePositiveInt(env.RATE_LIMIT_WINDOW_MINUTES, 15, 1, 1440);
-  const storePath = env.RATE_LIMIT_STORE_PATH?.trim() || path.resolve(process.cwd(), '.data', 'rate-limits.json');
+  const defaultStorePath = env.VERCEL
+    ? '/tmp/rizzume-rate-limits.json'
+    : path.resolve(process.cwd(), '.data', 'rate-limits.json');
+  const storePath = env.RATE_LIMIT_STORE_PATH?.trim() || defaultStorePath;
   return {
     ipWindowMax: parsePositiveInt(env.RATE_LIMIT_MAX_PER_WINDOW, 10, 1, 1000),
     lightIpWindowMax: parsePositiveInt(env.RATE_LIMIT_LIGHT_MAX_PER_WINDOW, 30, 1, 2000),
